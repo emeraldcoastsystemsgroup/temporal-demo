@@ -18,7 +18,7 @@ import pytest
 from tools import headers
 
 PYTHON = [file for file in headers.sources() if file.suffix == ".py"]
-SCRIPTS = [file for file in headers.sources() if file.suffix in {".js", ".cjs", ".ts"}]
+SCRIPTS = [file for file in headers.sources() if file.suffix in {".js", ".cjs", ".mjs", ".ts"}]
 SHORT_NAMES = {"id", "el", "to", "up", "ip", "ok", "by", "at", "on"}
 """Names of one or two letters that are words of their own. ``el`` makes an element, as its comment says."""
 

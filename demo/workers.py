@@ -20,6 +20,8 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
+from agent.models import needs_library
+
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
 COMMANDS = {
@@ -28,6 +30,7 @@ COMMANDS = {
     "pipeline": ["pipeline.worker"],
     "agent": ["agent.worker"],
     "harness": ["agent.harness"],
+    "library": ["agent.library"],
     "invoices-v1": ["releases.worker", "--build", "v1"],
     "invoices-v2": ["releases.worker", "--build", "v2"],
     "payroll": ["payroll.worker"],
@@ -42,8 +45,8 @@ COMMANDS = {
 }
 """Worker kinds: the module each one runs, and the options that set it apart from another kind's.
 
-Two are not workers but systems that workers talk to, started and crashed the same way: the agent harness, and the
-ledger, which is the finance system outside the cluster.
+Three are not workers but systems that workers talk to, started and crashed the same way: the agent harness, the
+service that calls models through Cline's library, and the ledger, which is the finance system outside the cluster.
 """
 
 NAME_PREFIX = {
@@ -52,6 +55,7 @@ NAME_PREFIX = {
     "pipeline": "p",
     "agent": "a",
     "harness": "h",
+    "library": "m",
     "invoices-v1": "v1-",
     "invoices-v2": "v2-",
     "payroll": "k",
@@ -115,6 +119,8 @@ def _cmdline(pid: int) -> list[str] | None:
 
 def _worker_kind(argv: list[str]) -> str | None:
     """Which kind of worker a command line runs, if it runs one."""
+    if any(word.endswith("agent/cline/serve.mjs") for word in argv):
+        return "library"  # ``python -m agent.library`` becomes this program
     if "-m" not in argv or "python" not in Path(argv[0]).name:
         return None
     return next((kind for kind, words in COMMANDS.items() if set(words) <= set(argv)), None)
@@ -284,6 +290,11 @@ class WorkerPool:
         for _ in range(missing):
             self.start(kind)
         return missing
+
+    def ensure_library(self) -> None:
+        """Start the service that calls models through Cline's library, if a model that is switched on needs it."""
+        if needs_library():
+            self.ensure("library")
 
     def stop_all(self, kind: str) -> None:
         """Drain every worker of one kind.

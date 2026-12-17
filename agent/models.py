@@ -1,6 +1,8 @@
 """The models the agent can use: where each one is, which one is the default, and how to ask one a question.
 
-``providers.toml`` knows the places; ``.env`` says which of them are used, with which models and keys. The default is
+``providers.toml`` knows the places that speak the chat-completions API, and are called directly. Cline's library knows
+some two hundred more, and calls those (``library.py``). ``.env`` says which of them are used, with which models and
+keys; the page's form for a provider writes it (``setup.py``). The default is
 ``AGENT_MODEL``, or the first model, until a person or the monthly check (``tune.py``) chooses another; that choice is
 kept in ``agent/state/default-model.json``.
 
@@ -25,7 +27,7 @@ import httpx
 
 from blocks.settings import listed, setting
 
-from . import shared
+from . import library, shared
 
 PROVIDERS_FILE = Path(__file__).parent / "providers.toml"
 
@@ -52,6 +54,15 @@ class Provider:
     suggests: tuple[str, ...] = ()
     signed: bool = False
     template: bool = False
+    cline: str = ""
+    """Its id in Cline's library, when that is another one than here."""
+    through_library: bool = False
+    """Whether Cline's library calls it. The others are called directly."""
+
+    @property
+    def known(self) -> dict[str, Any]:
+        """What Cline's library knows about it: see ``catalogue.mjs``. Empty when it does not know it."""
+        return library.catalogue().get(self.cline or self.id, {})
 
     def name_of(self, what: str) -> str:
         """Name one of its settings.
@@ -62,7 +73,7 @@ class Provider:
         Returns:
             The setting's name, such as ``GROQ_API_KEY``.
         """
-        return f"{self.id.upper()}_{what}"
+        return library.field_setting(self.id, what)
 
     def model(self, entry: str) -> Model:
         """Make a model from its entry in ``.env``.
@@ -75,11 +86,16 @@ class Provider:
         """
         served, _, label = entry.partition(CALLED)
         plain = served.rsplit("/", 1)[-1].partition(":")[0]
+        none: dict[str, Any] = {}
+        listed = next((one for one in self.known.get("models", []) if one["id"] == served), none)
+        price = listed.get("price") or {}
+        address = library.address(self.id) if self.through_library else setting(self.name_of("URL"), self.url)
         return Model(
             id=served if self.local else f"{self.id}/{served}",
             label=label or (served if self.local else plain),
-            url=setting(self.name_of("URL"), self.url).rstrip("/"),
-            reads=int(setting(self.name_of("READS"), "0")) or None,
+            url=address.rstrip("/"),
+            reads=int(setting(self.name_of("READS"), "0")) or listed.get("reads"),
+            price=(0.0, 0.0) if self.local else (price["input"], price["output"]) if "output" in price else None,
             served=served,
             provider=self,
         )
@@ -99,6 +115,8 @@ class Model:
     """The most tokens it can read, if that is known."""
     up: bool = True
     """Whether its server answers. ``serving`` finds out."""
+    price: tuple[float, float] | None = None
+    """The dollars for a million tokens read, and written, if that is known. Nothing on this computer."""
 
     @property
     def name(self) -> str:
@@ -106,8 +124,17 @@ class Model:
         return self.label if self.provider.local else f"{self.label} on {self.provider.label}"
 
     @property
+    def where(self) -> str:
+        """The address of its server. One that Cline's library calls is reached through the library's own address."""
+        if not self.provider.through_library:
+            return self.url
+        return setting(self.provider.name_of("URL")) or str(self.provider.known.get("address", ""))
+
+    @property
     def headers(self) -> dict[str, str]:
         """What its server wants to see with every request."""
+        if self.provider.through_library:
+            return {"Authorization": f"Bearer {library.token()}"}
         secret = setting(self.provider.name_of("API_KEY"))
         return {"Authorization": f"Bearer {secret}"} if secret else {}
 
@@ -138,7 +165,13 @@ def providers() -> list[Provider]:
     entries: list[dict[str, Any]] = tomllib.loads(PROVIDERS_FILE.read_text(encoding="utf-8"))["provider"]
     for entry in entries:
         entry.update({name: tuple(value) for name, value in entry.items() if isinstance(value, list)})
-    return [Provider(**entry) for entry in entries]
+    direct = [Provider(**entry) for entry in entries]
+    covered = {provider.cline or provider.id for provider in direct}
+    return direct + [
+        Provider(name, known["name"], "", key=not known["free_of_key"], through_library=True)
+        for name, known in library.catalogue().items()
+        if name not in covered
+    ]
 
 
 def offered() -> list[Model]:
@@ -165,6 +198,11 @@ def checked() -> list[Model]:
     """
     named = listed("AGENT_CHECK_MODELS")
     return [model for model in offered() if (model.id in named if named else model.provider.local)]
+
+
+def needs_library() -> bool:
+    """Tell whether a model is switched on that Cline's library calls, so its service has to run."""
+    return any(model.provider.through_library for model in offered())
 
 
 def find(model_id: str) -> Model:
@@ -248,7 +286,7 @@ async def serving(wanted: Sequence[Model]) -> list[Model]:
         The same models, with whether the server answers and how much each can read, when the server says so.
     """
     servers = {model.url: model for model in wanted}
-    lists = dict(zip(servers, await asyncio.gather(*map(_catalogue, servers.values())), strict=True))
+    lists = dict(zip(servers, await asyncio.gather(*map(catalogue, servers.values())), strict=True))
     found = []
     for model in wanted:
         entries = lists[model.url]
@@ -258,7 +296,7 @@ async def serving(wanted: Sequence[Model]) -> list[Model]:
     return found
 
 
-async def _catalogue(model: Model) -> list[dict[str, Any]] | None:
+async def catalogue(model: Model) -> list[dict[str, Any]] | None:
     """Ask a model's server for its list of models. One on another computer is asked every few minutes only.
 
     Args:

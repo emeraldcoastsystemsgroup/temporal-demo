@@ -866,12 +866,17 @@ chat-panel > .note {
   padding: 0 16px;
 }
 chat-panel .choices {
-  flex: 1;
-  min-width: 0;
+  margin-bottom: 8px;
+}
+chat-panel .form > .row:last-child {
+  justify-content: space-between;
 }
 chat-panel .choices select {
   flex: 1 1 0;
   min-width: 0;
+}
+chat-panel .choices select:last-child {
+  flex-grow: 2;
 }
 chat-panel .form {
   padding: 12px 16px 14px;
@@ -1185,4 +1190,111 @@ context-view pre {
   font: 12px/1.45 var(--mono);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+/* Choosing from a long list by typing */
+search-choice {
+  position: relative;
+  display: block;
+}
+search-choice input,
+dialog.settings .field > input:not([type="checkbox"]),
+dialog.settings .field > select {
+  width: 100%;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--surface);
+  color: var(--ink);
+  font: 14px/1.4 var(--sans);
+}
+search-choice .found {
+  position: absolute;
+  z-index: 2;
+  top: calc(100% + 3px);
+  left: 0;
+  right: 0;
+  max-height: 300px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--surface);
+  box-shadow: 0 6px 20px rgb(29 35 41 / 14%);
+}
+search-choice .group {
+  padding: 8px 10px 3px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+search-choice .entry {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 5px 10px;
+  cursor: pointer;
+}
+search-choice .entry.marked,
+search-choice .entry:hover {
+  background: var(--accent-soft);
+}
+search-choice .entry .small {
+  text-align: right;
+}
+
+/* Where models come from: the form over the page */
+provider-settings {
+  display: contents;
+}
+dialog.settings {
+  width: min(640px, calc(100vw - 32px));
+  min-height: min(560px, calc(100vh - 64px));
+  max-height: calc(100vh - 64px);
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  color: var(--ink);
+}
+dialog.settings::backdrop {
+  background: rgb(29 35 41 / 35%);
+}
+dialog.settings > header {
+  display: flex;
+  align-items: center;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--line-soft);
+}
+dialog.settings > .body {
+  padding: 14px 16px 18px;
+}
+dialog.settings .field {
+  display: block;
+  margin: 0 0 12px;
+}
+dialog.settings .field > span {
+  display: block;
+  margin-bottom: 4px;
+  font-weight: 600;
+  font-size: 13px;
+}
+dialog.settings .note.good {
+  color: var(--ok);
+}
+dialog.settings .note.bad {
+  color: var(--bad);
+}
+dialog.settings h3 {
+  margin: 18px 0 6px;
+}
+dialog.settings .in-use {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+dialog.settings .in-use li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 0;
+  border-top: 1px solid var(--line-soft);
 }

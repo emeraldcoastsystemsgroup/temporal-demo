@@ -66,7 +66,7 @@ def keys(files: list[Path]) -> dict[str, str]:
     found: dict[str, str] = {}
     for path in files:
         values = dotenv_values(path, interpolate=False)
-        for provider in providers():
+        for provider in _asked():
             names = [provider.name_of("API_KEY"), *provider.also]
             key = next((value for name in names if (value := (values.get(name) or "").strip())), "")
             if key:
@@ -142,6 +142,11 @@ def _called(served: str, origin: str) -> str:
     return f"{served}{CALLED}{last.replace('-', ' ')}" if last and last != served else served
 
 
+def _asked() -> list[Provider]:
+    """List the providers this file asks and describes: those of ``agent/providers.toml``."""
+    return [provider for provider in providers() if not provider.through_library]
+
+
 def _reason(status: int) -> str:
     """Say why a provider refused."""
     words = {401: "the key is not valid", 402: "the account needs billing", 403: "the key may not do this"}
@@ -178,8 +183,11 @@ def write(found: dict[str, Found], kept: dict[str, str]) -> str:
         "# A provider is used when it has models and, where one is needed, a key. Models stand with commas between",
         '# them; "as" says what the pages call one. agent/providers.toml has every provider and its address.',
     ]
-    for provider in providers():
+    for provider in _asked():
         lines += _provider_lines(provider, found.get(provider.id), kept)
+    written = {line.partition("=")[0] for line in lines if not line.startswith("#")}
+    if others := sorted(kept.keys() - written):
+        lines += ["", "# Set by hand, or with the form on the chat page", *(_line(name, kept[name]) for name in others)]
     return "\n".join(lines) + "\n"
 
 
@@ -223,7 +231,7 @@ async def main() -> None:
     path = env_file()
     now = {} if args.fresh else {name: value for name, value in dotenv_values(path).items() if value}
     known = keys([path, *(file.expanduser() for file in args.files)])
-    looked = await asyncio.gather(*(look(provider, known.get(provider.id, "")) for provider in providers()))
+    looked = await asyncio.gather(*(look(provider, known.get(provider.id, "")) for provider in _asked()))
     found = {entry.provider.id: entry for entry in looked if entry}
     path.touch(mode=0o600)
     path.chmod(0o600)  # only this computer's user may read it

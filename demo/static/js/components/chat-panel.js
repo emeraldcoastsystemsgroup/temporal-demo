@@ -12,6 +12,7 @@
  * @author Roger Murphy <roger.murphy@emeraldcoastsystemsgroup.com>
  * @version 1.0.0
  */
+import "./provider-settings.js";
 import { api, every } from "../lib/api.js";
 import { button, choice, el, prose, render } from "../lib/dom.js";
 import { harnessOptions, modelOptions, nameOf } from "../lib/models.js";
@@ -50,9 +51,20 @@ class ChatPanel extends HTMLElement {
     const form = el("div", "form");
     const row = el("div", "row");
     this.choices = el("div", "row choices");
-    row.append(this.choices, this.halt, this.send);
-    form.append(this.input, row);
-    render(this, this.switch, this.log, this.status, form);
+    row.append(
+      button("Other providers…", "", () => this.providers.open()),
+      this.halt,
+      this.send,
+    );
+    form.append(this.input, this.choices, row);
+    this.providers = el("provider-settings");
+    this.providers.addEventListener("changed", async ({ detail: { model } }) => {
+      this.settings = await api("/api/chat");
+      if (model) this.picked = { ...this.picked, model };
+      delete this.choices.dataset.key;
+      this.#draw();
+    });
+    render(this, this.switch, this.log, this.status, form, this.providers);
     this.settings = await api("/api/chat");
     if (this.settings.sandbox) this.note = `The chat is off. ${this.settings.sandbox}`;
     else if (!this.settings.harness) this.note = "No harness is installed. Run: python -m agent.install";

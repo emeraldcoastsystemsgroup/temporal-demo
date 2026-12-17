@@ -100,8 +100,13 @@ def _session(view: str, chat: str) -> str:
 
 
 @router.get("")
-async def settings() -> dict[str, Any]:
-    """Return what the page needs before the first post; ``sandbox`` says why the chat cannot run, if it cannot."""
+async def settings(request: Request) -> dict[str, Any]:
+    """Return what the page needs before the first post; ``sandbox`` says why the chat cannot run, if it cannot.
+
+    Args:
+        request: The web request.
+    """
+    _pool(request).ensure_library()
     return {
         "models": [described(model) for model in await models.serving(models.offered())],
         "default": models.default()["model"],
@@ -143,7 +148,8 @@ def described(model: models.Model) -> dict[str, Any]:
         model: The model.
 
     Returns:
-        Its id, its names, who provides it, the most tokens it can read, its server, and whether that is up.
+        Its id, its names, who provides it, the most tokens it can read, its server, whether that is up, and the
+        dollars for a million tokens read and written, if they are known.
     """
     return {
         "id": model.id,
@@ -151,8 +157,9 @@ def described(model: models.Model) -> dict[str, Any]:
         "label": model.label,
         "provider": "This computer" if model.provider.local else model.provider.label,
         "reads": model.reads,
-        "server": urlsplit(model.url).netloc,
+        "server": urlsplit(model.where).netloc,
         "up": model.up,
+        "price": model.price,
     }
 
 
@@ -194,6 +201,7 @@ async def post(request: Request, body: JsonBody) -> dict[str, Any]:
         raise HTTPException(400, str(error)) from error
     if harness.program is None:
         raise HTTPException(409, f"{harness.label} is not installed: {harness.get}")
+    pool.ensure_library()
     started = {kind: pool.ensure(kind, count) for kind, count in PROCESSES_READY.items()}
     if started["harness"]:
         async with connect_to(harness.id) as connection:

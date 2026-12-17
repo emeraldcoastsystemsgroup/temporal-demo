@@ -158,6 +158,12 @@ def test_the_example_lists_every_setting_and_no_key() -> None:
     assert (make_env.ROOT / ".env.example").read_text() == make_env.write({}, {})
 
 
+def test_a_rewrite_keeps_what_the_form_saved() -> None:
+    kept = {"BEDROCK_AWS_REGION": "us-east-2", "AGENT_MODEL": "bot-fast"}
+    lines = make_env.write({}, kept).splitlines()
+    assert lines[-1] == "BEDROCK_AWS_REGION=us-east-2" and lines.count("AGENT_MODEL=bot-fast") == 1
+
+
 # ------------------------------------------------------------------------------------------------ the harnesses
 
 

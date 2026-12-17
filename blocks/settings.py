@@ -16,7 +16,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-from dotenv import dotenv_values
+from dotenv import dotenv_values, set_key
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -52,6 +52,19 @@ def listed(name: str) -> list[str]:
         The values, without the spaces around them.
     """
     return [entry.strip() for entry in setting(name).split(",") if entry.strip()]
+
+
+def save(values: dict[str, str]) -> None:
+    """Write settings into the file. Its other lines and its comments stay, and only this computer's user may read it.
+
+    Args:
+        values: The new values, by the setting's name.
+    """
+    path = env_file()
+    path.touch(mode=0o600)
+    for name, value in values.items():
+        set_key(path, name, value, quote_mode="auto")
+    path.chmod(0o600)
 
 
 def _values() -> dict[str, str]:

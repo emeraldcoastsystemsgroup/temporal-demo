@@ -4,16 +4,20 @@
  * repeats itself.
  *
  * Set `models` to the list of models, then call `show(post, comparison)`. Fires "compare" with { model, times } when
- * the button is pressed, and "use-model" with a model's id.
+ * the button is pressed, "use-model" with a model's id, and "models-changed" when a provider was set up.
  *
  * @author Roger Murphy <roger.murphy@emeraldcoastsystemsgroup.com>
  * @version 1.0.0
  */
+import "./provider-settings.js";
 import { brief, button, choice, el, render } from "../lib/dom.js";
 import { modelOptions } from "../lib/models.js";
 
 /** How often each input is given, and what the list calls it. */
 const TIMES = { 1: "once", 5: "5 times each", 20: "20 times each" };
+
+/** Write what one turn costs. Nothing is known about the price of some models. */
+const cost = (dollars) => (dollars === null || dollars === undefined ? "?" : dollars ? `$${dollars.toFixed(5)}` : "$0");
 
 /** The controls, the decision, the sums and every turn. */
 class ModelCompare extends HTMLElement {
@@ -27,7 +31,12 @@ class ModelCompare extends HTMLElement {
   connectedCallback() {
     this.controls = el("div", "row");
     this.result = el("div");
-    render(this, this.controls, this.result);
+    this.settings = el("provider-settings");
+    this.settings.addEventListener("changed", ({ detail: { model } }) => {
+      this.#model = model ?? this.#model;
+      this.dispatchEvent(new CustomEvent("models-changed", { bubbles: true }));
+    });
+    render(this, this.controls, this.result, this.settings);
   }
 
   /**
@@ -40,7 +49,7 @@ class ModelCompare extends HTMLElement {
     const names = Object.fromEntries(models.map((model) => [model.id, model.name]));
     if (JSON.stringify(names) === JSON.stringify(this.#names)) return;
     this.#names = names;
-    this.#model = models.find((model) => model.id !== current.model)?.id ?? current.model;
+    if (!names[this.#model]) this.#model = models.find((model) => model.id !== current.model)?.id ?? current.model;
     this.start = button("Run the inputs again", "primary", () =>
       this.dispatchEvent(
         new CustomEvent("compare", { detail: { model: this.#model, times: Number(this.#times) }, bubbles: true }),
@@ -52,6 +61,7 @@ class ModelCompare extends HTMLElement {
       choice(modelOptions(models), this.#model, "The model to try", (model) => (this.#model = model)),
       choice(TIMES, this.#times, "How often each input is given", (times) => (this.#times = times)),
       this.start,
+      button("Other providers…", "small", () => this.settings.open()),
     );
   }
 
@@ -108,7 +118,15 @@ class ModelCompare extends HTMLElement {
   #sums(summaries) {
     const table = el("table");
     const head = el("tr");
-    for (const title of ["Model", "Same step", "At least", "First word", "Whole turn", "Tokens a second"])
+    for (const title of [
+      "Model",
+      "Same step",
+      "At least",
+      "First word",
+      "Whole turn",
+      "Tokens a second",
+      "Cost a turn",
+    ])
       head.append(el("th", "", title));
     head.children[2].title = "The smallest share these counts allow, with 95% confidence";
     table.append(head);
@@ -121,6 +139,7 @@ class ModelCompare extends HTMLElement {
         el("td", "figure", `${sum.first.toFixed(2)} s`),
         el("td", "figure", `${sum.seconds.toFixed(2)} s`),
         el("td", "figure", sum.tokens_per_second ? Math.round(sum.tokens_per_second) : ""),
+        el("td", "figure", cost(sum.cost)),
       );
       table.append(row);
     }

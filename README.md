@@ -40,7 +40,8 @@ sudo usermod -aG docker $USER     # then sign out and in again, so that your use
 
 * Docker must run as root (rootful, the default of these packages): the Kubernetes container is privileged, which
   rootless Docker does not allow.
-* These ports must be free: 7233 and 8233 (Temporal), 5678 (n8n), 26443 (Kubernetes) and 8400 (these pages).
+* These ports must be free: 7233 and 8233 (Temporal), 5678 (n8n), 26443 (Kubernetes), 8400 (these pages) and 8420
+  (models called through Cline's library, when Cline is installed).
   `./bin/demo` says which one is taken when one is.
 * The chat also needs bubblewrap and, on Ubuntu 24.04 or later, an
   [AppArmor profile](docs/AGENT.md#let-bubblewrap-make-its-sandbox) for it. Without them the chat is off and says why.

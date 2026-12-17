@@ -23,8 +23,8 @@ from temporalio.client import Client, WorkflowExecutionStatus, WorkflowFailureEr
 from temporalio.service import RPCError
 
 from agent import harnesses, models, tune
-from agent.analysis import ENOUGH, count_actions, findings, patterns
-from agent.compare import CompareWorkflow, Comparison
+from agent.analysis import ENOUGH, Summary, count_actions, findings, patterns
+from agent.compare import CompareWorkflow, Comparison, Report
 from agent.history import read_post, turns
 from agent.shared import INSIDE, OPENCODE_ID, TASK_QUEUE, Post
 from tour.shared import workflow_url
@@ -59,6 +59,7 @@ def _need_worker(request: Request) -> None:
     Args:
         request: The web request.
     """
+    request.app.state.pool.ensure_library()
     request.app.state.pool.ensure("agent", 1)
 
 
@@ -207,8 +208,18 @@ async def _last_comparison(client: Client, view: str, chat: str, number: int) ->
             report = await (handle.query(CompareWorkflow.report) if running else handle.result())
         except (RPCError, WorkflowFailureError) as error:
             return {**facts, "error": str(getattr(error, "cause", None) or error)}
-        return {**facts, **asdict(report)}
+        return {**facts, **asdict(report), "summaries": [_with_cost(entry, report) for entry in report.summaries]}
     return None
+
+
+def _with_cost(entry: Summary, report: Report) -> dict[str, Any]:
+    """Add what one turn costs on average to a model's sums, or None when nobody knows the model's price."""
+    price = next((model.price for model in models.offered() if model.id == entry.model), None)
+    tries = [one for turn in report.turns for one in turn.tries if one.model == entry.model and not one.error]
+    cost = None
+    if price and tries:
+        cost = sum(one.tokens_in * price[0] + one.tokens_out * price[1] for one in tries) / len(tries) / 1e6
+    return {**asdict(entry), "cost": cost}
 
 
 def _url(client: Client, workflow_id: str) -> str:

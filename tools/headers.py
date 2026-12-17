@@ -60,6 +60,7 @@ STYLES = {
     ".py": PYTHON,
     ".js": SCRIPT,
     ".cjs": SCRIPT,
+    ".mjs": SCRIPT,
     ".ts": SCRIPT,
     ".css": Style(BLOCK, " */", " * "),
     ".html": Style(r"<!(?i:doctype) html>\n<!--[\s\S]*?-->\n?", "-->", "  "),

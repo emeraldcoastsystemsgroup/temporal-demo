@@ -141,8 +141,21 @@ loads, so a reload shows the chat on.
 The two lists below the box choose the harness and the model for the next post. Both can change in the middle of a
 conversation. The choice is part of the post's input, so the history says who answered.
 
-Everything is set in one file, `.env`. `.env.example` lists every setting. The quickest way to make one is from keys
-you already have:
+**Other providers…** next to the lists sets up one more. Choose the provider, and the form shows what that provider
+needs: a key, an address, or for Amazon Bedrock a region and a way to sign in. Choose a model with its context length
+and its price, or type a name the list does not have. **Try it and use it** makes one small call; the model joins the
+lists when it answers. The Performance page has the same button, and compares what each model would have done with the
+same input, how long it took and what it cost.
+
+The providers, their fields, their models and the prices come from [`@cline/llms`](https://github.com/cline/cline), the
+library Cline itself calls models with (Apache-2.0). It is part of the installed Cline, and this project reads it from
+there, so a newer Cline brings newer models. With Cline 3.0.74 there are 232 providers. `agent/providers.toml` names 26
+that speak the chat-completions API; the gateway calls those directly, with or without Cline. The library calls the
+others: `agent/cline/serve.mjs` offers them over the same API on port 8420, to this computer only. It passes a
+provider's refusal on as it came and never tries again by itself, because the Workflow does, where the history shows it.
+
+Everything is kept in one file, `.env`. `.env.example` lists every setting of the 26. The quickest way to make one is
+from keys you already have:
 
 ```bash
 source .venv/bin/activate
@@ -163,7 +176,8 @@ changed.
 | `CODEX_PATH`, `CLINE_PATH`, `ANTIGRAVITY_PATH` | Where a harness is, when it is not on the `PATH` |
 | `AGENT_CHECK_MODELS` | What the monthly check compares. Empty: only the models on this computer, which cost nothing |
 
-A change counts at once. Only OpenCode has to be restarted to see another list of models: **Crash the harness** does it.
+A saved key is never shown again, and it has to be typed again when the address it is sent to changes. A change counts
+at once. Only OpenCode has to be restarted to see another list of models: **Crash the harness** does it.
 
 Only the gateway has the keys, so they never enter the sandbox or a workflow's history. `.env` is not committed. The
 contexts do enter the history, as plain text; the encryption from question 13 would cover them. A model that does not

@@ -34,7 +34,7 @@ include = ["blocks*", "tour*", "purchase*", "pipeline*", "agent*", "releases*", 
 
 [tool.setuptools.package-data]
 demo = ["static/*.html", "static/css/*", "static/js/*/*.js"]
-agent = ["providers.toml", "box/*", "opencode/*", "opencode/plugins/*"]
+agent = ["providers.toml", "box/*", "cline/*.mjs", "opencode/*", "opencode/plugins/*"]
 
 [tool.ruff]
 line-length = 120

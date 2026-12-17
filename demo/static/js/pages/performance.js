@@ -123,6 +123,7 @@ compare.addEventListener("use-model", async ({ detail: model }) => {
   await api("/api/performance/models/default", { method: "POST", body: { model } });
   await refreshModels();
 });
+compare.addEventListener("models-changed", refreshModels);
 current.addEventListener("changed", refreshModels);
 
 await refreshModels();

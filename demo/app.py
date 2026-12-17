@@ -29,6 +29,7 @@ API:
     /api/systems/...                       the pods and what each system holds: see ``systems_api.py``
     /api/chat/...                          the agent chat: see ``chat_api.py``
     /api/performance/...                   times, outcomes and models compared: see ``performance_api.py``
+    /api/providers/...                     the settings of the providers of models: see ``providers_api.py``
     /codec/...                             decrypts payloads for Temporal's Web UI: see ``codec_api.py``
 
 Author: Roger Murphy <roger.murphy@emeraldcoastsystemsgroup.com>
@@ -63,7 +64,7 @@ import reports.shared
 import script.attach
 from tour.shared import CARRIER_DOWN, STATE_DIR, TASK_QUEUE, WEB_UI, connect
 
-from . import chat_api, codec_api, live_api, observe, performance_api, systems_api
+from . import chat_api, codec_api, live_api, observe, performance_api, providers_api, systems_api
 from .live import LiveDesk
 from .scenarios import Scenarios
 from .stories import STORIES
@@ -123,6 +124,7 @@ app.include_router(chat_api.router)
 app.include_router(codec_api.router)
 app.include_router(live_api.router)
 app.include_router(performance_api.router)
+app.include_router(providers_api.router)
 app.include_router(systems_api.router)
 WEB_UI_ORIGINS = {WEB_UI, WEB_UI.replace("localhost", "127.0.0.1")}
 """Temporal's Web UI, another origin, whose pages call the codec routes from the browser."""
