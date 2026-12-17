@@ -30,7 +30,7 @@ After every run the page asks each system what it holds about the process, and t
 | 10 | Can a script we already have survive a crash? | An ordinary release script, unchanged, killed in the middle of its loop |
 | 11 | Can Temporal protect a workflow tool we already have? | The real n8n, unchanged: killed in the middle with Temporal attached, and without |
 | 12 | What changes when the YAML says 4 workers instead of 1? | 40 orders shipped in 24 s with one pod and 5 s with four. The invoices take as long as before: the finance system takes one at a time |
-| 13 | Does all of it still work? | **Run every test**: 16 tests, one after another, in about three minutes |
+| 13 | Does all of it still work? | **Run every test**: these, and the ones of [Distributed systems](DISTRIBUTED.md) and [Integrations](INTEGRATIONS.md): 23 tests, one after another, in about six minutes |
 
 ## Where the workers run
 

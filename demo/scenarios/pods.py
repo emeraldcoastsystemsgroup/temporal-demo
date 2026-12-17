@@ -18,7 +18,9 @@ from ..company import QUEUES, USUAL_WORKERS
 from .attached import n8n_run, script_run
 from .base import Run, Stage
 from .business import onboarding, prepare, sale, subscription
+from .distributed import power, split
 from .failures import finance_offline, lost_reply, messages, refused, service_down, workers_down
+from .tickets import incident, webhooks
 
 
 async def replicas(stage: Stage, run: Run, params: dict[str, Any]) -> None:
@@ -90,6 +92,13 @@ TESTS: list[tuple[str, Script, dict[str, Any]]] = [
     ("A script is killed in its loop", script_run, {"how": "crash"}),
     ("n8n is killed in the middle", n8n_run, {"how": "crash"}),
     ("n8n cannot reach a service", n8n_run, {"how": "down"}),
+    ("The network splits", split, {}),
+    ("The database loses power", power, {}),
+    ("A ticket repairs the shop", incident, {}),
+    ("The ticket system loses an answer", incident, {"how": "lost"}),
+    ("The ticket system is off", incident, {"how": "off"}),
+    ("A webhook comes four times", webhooks, {"how": "twice"}),
+    ("A webhook never comes", webhooks, {"how": "never"}),
 ]
 """What "Run every test" runs, in this order."""
 

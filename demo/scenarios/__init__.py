@@ -9,8 +9,8 @@ Decisions by a person are not taken here: a waiting workflow shows its own butto
 ``demo.timeline`` and ``blocks.human``), so the same buttons work for any workflow, started from anywhere.
 
 Modules: ``base`` is what every demonstration is made of. ``orders``, ``processes``, ``agent`` and ``platform`` hold
-the first page's scripts; ``business``, ``failures``, ``attached`` and ``pods`` hold the business page's. This one is
-the catalogue.
+the first page's scripts; ``business``, ``failures``, ``attached`` and ``pods`` hold the business page's;
+``distributed`` and ``tickets`` hold those of the pages with their names. This one is the catalogue.
 
 Author: Roger Murphy <roger.murphy@emeraldcoastsystemsgroup.com>
 Version: 1.0.0
@@ -27,7 +27,7 @@ from temporalio.client import Client
 from purchase.shared import AUTO_APPROVE_LIMIT
 
 from ..workers import WorkerPool
-from . import agent, attached, business, failures, orders, platform, pods, processes
+from . import agent, attached, business, distributed, failures, orders, platform, pods, processes, tickets
 from .base import Button, Run, Scenario, Stage
 
 __all__ = ["Button", "Run", "Scenario", "Scenarios", "Stage"]
@@ -44,6 +44,12 @@ PROCESSES, FAILURES, EXISTING, KUBERNETES = (
     "In Kubernetes",
 )
 """The headings of the business page."""
+
+BELOW, LOAD = "When the ground moves", "When many want something at once"
+"""The headings of the distributed systems page."""
+
+TICKETS, PRODUCTS = "A ticket system, attached", "Any other product"
+"""The headings of the integrations page."""
 
 CATALOG = [
     Scenario("happy", "What does a process look like on Temporal?",
@@ -148,6 +154,44 @@ CATALOG = [
     Scenario("everything", "Does all of it still work?",
              "Every test above, one after another. After each, every system is asked what it holds.",
              [Button("Run every test")], pods.everything, KUBERNETES, "business"),
+    Scenario("split", "What if the network splits between the workers and Temporal?",
+             "The steps that cannot report are given out again. The same key goes along, so nothing is done twice.",
+             [Button("Cut the network during 6 orders")], distributed.split, BELOW, "distributed"),
+    Scenario("power", "What if Temporal itself loses power, with its database?",
+             "It says yes only to what is on the disk. When the power is back, every process goes on.",
+             [Button("Kill the database and two services")], distributed.power, BELOW, "distributed"),
+    Scenario("rush", "Who adds workers when the orders pile up?",
+             "Whoever watches the queue. The Temporal Service knows how much waits in it.",
+             [Button("120 orders, with a scaler"), Button("The same, one pod", {"scaler": False})],
+             distributed.rush, LOAD, "distributed"),
+    Scenario("fair", "What if one customer sends 300 jobs and another sends 10?",
+             "The queue takes the customers in turns. The small one does not wait for the big one.",
+             [Button("In turns"), Button("First come, first served", {"fair": False})],
+             distributed.fair, LOAD, "distributed"),
+    Scenario("partner", "What if a partner takes only 5 requests a second?",
+             "The queue gives out no more than that, for all workers together.",
+             [Button("60 prices, a limit on the queue"), Button("Only retries", {"limit": False})],
+             distributed.slow_partner, LOAD, "distributed"),
+    Scenario("ticket", "Can a ticket work on itself?",
+             "Yes. The webhook starts a workflow. It collects the facts, a model advises, a person answers in the "
+             "ticket, and the workflow repairs the shop and closes it.",
+             [Button("A customer reports an error")], tickets.incident, TICKETS, "integrations"),
+    Scenario("ticket-away", "What if the ticket system is down, or its answer is lost?",
+             "The workflow goes on, and writes when it can. A mark in each comment shows whether it was written.",
+             [Button("Switch the ticket system off", {"how": "off"}), Button("Lose an answer", {"how": "lost"})],
+             tickets.incident, TICKETS, "integrations"),
+    Scenario("ticket-hooks", "What if a webhook comes twice, or never?",
+             "One ticket has one workflow, because its number is the Workflow ID. A schedule finds what nobody sent.",
+             [Button("Four times", {"how": "twice"}), Button("Never", {"how": "never"})],
+             tickets.webhooks, TICKETS, "integrations"),
+    Scenario("ticket-silence", "What if nobody answers?",
+             "It looks for itself, reminds people, and hands the ticket over when its time is up.",
+             [Button("An urgent ticket, no answer")], tickets.silence, TICKETS, "integrations"),
+    Scenario("describe", "Does somebody have to write a connector for each product?",
+             "No. The product describes its own API, and every operation in it becomes a step with the right retries.",
+             [Button("Read Jira", {"product": "jira"}), Button("GitHub", {"product": "github"}),
+              Button("PagerDuty", {"product": "pagerduty"}), Button("Argo Workflows", {"product": "argo"})],
+             tickets.describe, PRODUCTS, "integrations"),
 ]  # fmt: skip
 """The demonstrations, in the order the pages list them."""
 

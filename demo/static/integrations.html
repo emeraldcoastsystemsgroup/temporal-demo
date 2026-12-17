@@ -1,0 +1,71 @@
+<!doctype html>
+<!--
+  Integrations: a real ticket system attached to Temporal, and what any other product could do.
+
+  Author: Roger Murphy <roger.murphy@emeraldcoastsystemsgroup.com>
+  Version: 1.0.0
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Integrations</title>
+    <link rel="stylesheet" href="/static/css/app.css" />
+    <script type="module" src="/static/js/pages/integrations.js"></script>
+  </head>
+  <body>
+    <header class="header">
+      <div class="title">
+        <h1>Integrations</h1>
+        <span>Products you already have, attached by what they say about themselves</span>
+      </div>
+      <status-bar plain></status-bar>
+    </header>
+    <page-nav></page-nav>
+
+    <main class="layout">
+      <section class="panel">
+        <header>
+          <h2>Questions</h2>
+          <span class="small muted">each one runs live</span>
+        </header>
+        <question-list page="integrations"></question-list>
+      </section>
+
+      <div class="stack">
+        <section class="panel">
+          <header><h2>Demonstration</h2></header>
+          <div class="body"><run-log></run-log></div>
+        </section>
+        <section class="panel">
+          <header><h2>Process</h2></header>
+          <div class="body"><process-view></process-view></div>
+        </section>
+      </div>
+
+      <div class="stack side">
+        <section class="panel">
+          <header>
+            <h2>Tickets</h2>
+            <a class="small" href="http://localhost:3300/demo/checkout/issues" target="_blank" rel="noopener">Open Gitea ↗</a>
+          </header>
+          <div class="body"><ticket-list></ticket-list></div>
+        </section>
+        <section class="panel">
+          <header>
+            <h2>What can each product do?</h2>
+            <span class="small muted">from its own description</span>
+          </header>
+          <div class="body"><product-list></product-list></div>
+        </section>
+        <section class="panel">
+          <header>
+            <h2>Who does the work?</h2>
+            <span class="small muted">on this computer</span>
+          </header>
+          <div class="body"><worker-panel kinds="tickets" queues="tickets"></worker-panel></div>
+        </section>
+      </div>
+    </main>
+  </body>
+</html>

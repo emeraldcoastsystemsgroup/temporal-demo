@@ -9,6 +9,8 @@ const PAGES = [
   ["Live code", "/"],
   ["Demonstrations", "/demonstrations"],
   ["Business processes", "/business"],
+  ["Distributed systems", "/distributed"],
+  ["Integrations", "/integrations"],
   ["Agent chat", "/chat"],
   ["Performance", "/performance"],
   ["Process monitor", "/watch"],
@@ -16,6 +18,7 @@ const PAGES = [
 const TOOLS = [
   ["Temporal Web UI", "http://localhost:8233", "Temporal's own view of every workflow"],
   ["n8n", "http://localhost:5678/workflow/trialRequest0001", "Sign in with demo@example.com, password temporal-demo"],
+  ["Tickets", "http://localhost:3300/demo/checkout/issues", "Sign in as demo, password temporal-demo"],
 ];
 
 /** The row of tabs under the header. */

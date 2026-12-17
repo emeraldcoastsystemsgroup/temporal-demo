@@ -34,6 +34,12 @@ RELEASES_KEPT = 6
 ROLLOUT_SECONDS = 60
 """How long new pods get to start."""
 
+TAX_RELEASE = "1.5.0"
+"""The version that needs a setting production does not have."""
+
+ALARM_SECONDS = 15
+"""How long a fault that was just made may take to show."""
+
 
 class Shop:
     """The checkout service, through an account that can change this one deployment and nothing else."""
@@ -125,6 +131,35 @@ class Shop:
         stamp = {"metadata": {"annotations": {"demo/restart": key}}}
         await self.cluster.change(SERVICE, {"spec": {"template": stamp}})
         await self.settled()
+
+    async def repair(self) -> None:
+        """Make the checkout work again, as it did before anything happened to it."""
+        releases = await self.releases()
+        while releases[0].version == TAX_RELEASE and len(releases) > 1:
+            await self.roll_back(TAX_RELEASE)
+            releases = await self.releases()
+        if await self.failures(1):
+            await self.restart(f"page/{time.time()}")
+
+    async def break_down(self, by_release: bool) -> None:
+        """Make the checkout fail, and wait until a customer gets an error.
+
+        Args:
+            by_release: Ship a version that needs a setting production does not have. Otherwise jam the connections.
+
+        Raises:
+            TimeoutError: The fault did not show.
+        """
+        await self.repair()
+        if by_release:
+            await self.release(TAX_RELEASE, "a person, by hand")
+        else:
+            await self.jam()
+        deadline = time.monotonic() + ALARM_SECONDS
+        while not await self.failures(1):
+            if time.monotonic() > deadline:
+                raise TimeoutError("the checkout still works: press the button again")
+            await asyncio.sleep(0.3)
 
     async def jam(self) -> None:
         """Use up the service's database connections: the fault to practise on."""

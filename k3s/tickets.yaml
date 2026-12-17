@@ -1,0 +1,56 @@
+# A real ticket system, unchanged: Gitea. Its pages are at http://127.0.0.1:3300, on this computer only
+# (demo or sam, password temporal-demo).
+#
+# Nothing of Temporal is in here. tickets/attach.py prepares it through its own API, and it sends its news to the
+# webhooks service.
+#
+# Author: Roger Murphy <roger.murphy@emeraldcoastsystemsgroup.com>
+# Version: 1.0.0
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: tickets
+  namespace: business
+  labels: {app: tickets, kind: tool}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: tickets}}
+  template:
+    metadata: {labels: {app: tickets, kind: tool}}
+    spec:
+      terminationGracePeriodSeconds: 10
+      enableServiceLinks: false
+      securityContext: {fsGroup: 1000}
+      containers:
+        - name: main
+          image: docker.io/gitea/gitea:28.4.0-rootless
+          ports: [{containerPort: 3000}]
+          readinessProbe: {httpGet: {path: /api/healthz, port: 3000}, periodSeconds: 2}
+          env:
+            - {name: GITEA__security__INSTALL_LOCK, value: "true"}
+            - {name: GITEA__security__ALLOWED_HOST_LIST, value: private}  # it may deliver to the webhooks service
+            - {name: GITEA__server__ROOT_URL, value: "http://127.0.0.1:3300/"}
+            - {name: GITEA__server__OFFLINE_MODE, value: "true"}
+            - {name: GITEA__service__DISABLE_REGISTRATION, value: "true"}
+            - {name: GITEA__actions__ENABLED, value: "false"}
+            - {name: GITEA__log__LEVEL, value: Warn}
+          volumeMounts:
+            - {name: databases, mountPath: /var/lib/gitea, subPath: tickets/data}
+            - {name: databases, mountPath: /etc/gitea, subPath: tickets/settings}
+          resources: {requests: {cpu: 50m, memory: 120Mi}, limits: {memory: 400Mi}}
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+      volumes:
+        - {name: databases, persistentVolumeClaim: {claimName: databases}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: tickets, namespace: business}
+spec:
+  type: NodePort
+  selector: {app: tickets}
+  ports: [{port: 80, targetPort: 3000, nodePort: 30300}]

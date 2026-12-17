@@ -8,3 +8,8 @@
 !services/*.py
 !business/*.py
 !n8n/*
+!connect/__init__.py
+!connect/hooks.py
+!tickets/__init__.py
+!tickets/shared.py
+!tickets/door.py

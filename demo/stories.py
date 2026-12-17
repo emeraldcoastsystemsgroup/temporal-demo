@@ -10,7 +10,6 @@ Version: 1.0.0
 from __future__ import annotations
 
 import asyncio
-import time
 from dataclasses import asdict, dataclass
 from datetime import datetime
 from pathlib import Path
@@ -23,18 +22,12 @@ from agent.shared import MODEL_DOWN
 from blocks.kubernetes import NotRunningError
 from live.advice import check
 from live.shared import PROGRAMS, STEP_SECONDS, TASK_TIMEOUT, Advice, Evidence, Program, Release
-from live.shop import Shop, next_fix
+from live.shop import TAX_RELEASE, Shop, next_fix
 from tour import shared
 from tour.activities import ledger_entry
 from tour.shared import Order
 
 from .live_chart import Exchange
-
-TAX_RELEASE = "1.5.0"
-"""The version that needs a setting production does not have."""
-
-ALARM_SECONDS = 15
-"""How long a fault that was just made may take to show."""
 
 
 @dataclass
@@ -243,15 +236,6 @@ class _ShopStory(Story):
         """Close the connection to the shop."""
         await self._shop.cluster.close()
 
-    async def _healthy_start(self) -> None:
-        """Make sure that the checkout works, as it would before anything happens."""
-        releases = await self._shop.releases()
-        while releases[0].version == TAX_RELEASE and len(releases) > 1:
-            await self._shop.roll_back(TAX_RELEASE)
-            releases = await self._shop.releases()
-        if await self._shop.failures(1):
-            await self._shop.restart(f"page/{time.time()}")
-
 
 class ReleaseStory(_ShopStory):
     """A release of the checkout service."""
@@ -270,7 +254,7 @@ class ReleaseStory(_ShopStory):
         Returns:
             The release's id, and its version.
         """
-        await self._healthy_start()
+        await self._shop.repair()
         version = TAX_RELEASE if choice == "tax" else next_fix(await self._shop.releases())
         return await self._begin(_stamp("release"), version, version)
 
@@ -309,16 +293,7 @@ class IncidentStory(_ShopStory):
         Raises:
             TimeoutError: The fault did not show.
         """
-        await self._healthy_start()
-        if choice == "release":
-            await self._shop.release(TAX_RELEASE, "a person, by hand")
-        else:
-            await self._shop.jam()
-        deadline = time.monotonic() + ALARM_SECONDS
-        while not await self._shop.failures(1):
-            if time.monotonic() > deadline:
-                raise TimeoutError("the checkout still works: press the button again")
-            await asyncio.sleep(0.3)
+        await self._shop.break_down(by_release=choice == "release")
         return await self._begin(_stamp("incident"), "bad release" if choice == "release" else "jammed")
 
     def advice(self, exchanges: dict[str, Exchange]) -> dict[str, Any] | None:

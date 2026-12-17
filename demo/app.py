@@ -1,4 +1,4 @@
-"""The demo's web server: a JSON API over the cluster, the workers and the demonstrations, plus six pages.
+"""The demo's web server: a JSON API over the cluster, the workers and the demonstrations, plus eight pages.
 
     python -m demo                 then open http://127.0.0.1:8400
 
@@ -6,6 +6,8 @@ Pages:
     /?program=<order|release|incident>   the live code: a workflow's own program, and the time it takes, as it runs
     /demonstrations                 the demonstrations, the process view and the workers
     /business                       business processes across microservices in Kubernetes, and their failures
+    /distributed                    faults below the programs, and queues under load
+    /integrations                   a real ticket system attached to Temporal, and what other products could do
     /chat?view=<inside|outside>&id=<conversation id>    the agent chat, with each turn's steps, context and live output
     /performance?view=<inside|outside>&id=<conversation id>&number=<post>    where an answer's time went, and how
                                     another model does with the same inputs
@@ -29,6 +31,7 @@ API:
     /api/systems/...                       the pods and what each system holds: see ``systems_api.py``
     /api/chat/...                          the agent chat: see ``chat_api.py``
     /api/performance/...                   times, outcomes and models compared: see ``performance_api.py``
+    /api/products/...                      the products that can be attached: see ``products_api.py``
     /api/providers/...                     the settings of the providers of models: see ``providers_api.py``
     /codec/...                             decrypts payloads for Temporal's Web UI: see ``codec_api.py``
 
@@ -54,6 +57,7 @@ from temporalio.service import RPCError
 import agent.shared
 import batch.shared
 import business.shared
+import busy.shared
 import live.shared
 import n8n.shared
 import payroll.shared
@@ -62,9 +66,10 @@ import purchase.shared
 import releases.shared
 import reports.shared
 import script.attach
+import tickets.shared
 from tour.shared import CARRIER_DOWN, STATE_DIR, TASK_QUEUE, WEB_UI, connect
 
-from . import chat_api, codec_api, live_api, observe, performance_api, providers_api, systems_api
+from . import chat_api, codec_api, live_api, observe, performance_api, products_api, providers_api, systems_api
 from .live import LiveDesk
 from .scenarios import Scenarios
 from .stories import STORIES
@@ -89,6 +94,8 @@ QUEUES = (
     business.shared.FINANCE,
     n8n.shared.TASK_QUEUE,
     script.attach.TASK_QUEUE,
+    tickets.shared.QUEUE,
+    *busy.shared.QUEUES.values(),
     *(program.queue for program in live.shared.PROGRAMS.values()),
 )
 """Every task queue the demo's workers poll."""
@@ -124,6 +131,7 @@ app.include_router(chat_api.router)
 app.include_router(codec_api.router)
 app.include_router(live_api.router)
 app.include_router(performance_api.router)
+app.include_router(products_api.router)
 app.include_router(providers_api.router)
 app.include_router(systems_api.router)
 WEB_UI_ORIGINS = {WEB_UI, WEB_UI.replace("localhost", "127.0.0.1")}
@@ -253,6 +261,18 @@ async def demonstrations_page() -> FileResponse:
 async def business_page() -> FileResponse:
     """Serve the business processes page."""
     return FileResponse(STATIC / "business.html")
+
+
+@app.get("/distributed", include_in_schema=False)
+async def distributed_page() -> FileResponse:
+    """Serve the distributed systems page."""
+    return FileResponse(STATIC / "distributed.html")
+
+
+@app.get("/integrations", include_in_schema=False)
+async def integrations_page() -> FileResponse:
+    """Serve the integrations page."""
+    return FileResponse(STATIC / "integrations.html")
 
 
 @app.get("/chat", include_in_schema=False)

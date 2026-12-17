@@ -15,5 +15,7 @@ COPY blocks blocks
 COPY services services
 COPY business business
 COPY n8n n8n
+COPY connect connect
+COPY tickets tickets
 
 USER 10001

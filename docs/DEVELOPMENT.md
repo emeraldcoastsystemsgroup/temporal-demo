@@ -6,22 +6,25 @@
 
 | Folder | What it is |
 |---|---|
-| `blocks/` | Reusable building blocks: `HumanTask` (a workflow base class that pauses for a person's decision), `Inbox` (messages from other systems, each counted once), `Undo` (a saga's undo steps), standard step settings (timeouts, heartbeat, retry policy, step labels), the worker runner every worker uses, the encryption codec, a heartbeat helper, access to one Kubernetes namespace (`kubernetes.py`) and a small locked JSON store |
+| `blocks/` | Reusable building blocks: `HumanTask` (a workflow base class that pauses for a person's decision), `Inbox` (messages from other systems, each counted once), `Undo` (a saga's undo steps), standard step settings (timeouts, heartbeat, retry policy, step labels), the worker runner every worker uses, the encryption codec, a heartbeat helper, access to one Kubernetes namespace (`kubernetes.py`), the faults below the programs (`containers.py`), the rule that scales workers (`scaler.py`) and a small locked JSON store |
 | `live/` | The three programs of the Live code page, their steps, the checkout's releases (`shop.py`) and the checks on a model's advice (`advice.py`) |
 | `tour/` | The order process: charge, reserve, a person's approval for large orders, ship, receipt; undo on a "no" or a cancel |
 | `purchase/` | The purchase request: a loop, a branch, a pause for a person, and a loop until the supplier confirms |
 | `pipeline/` | Five existing functions, each wrapped in one line, chained as a durable process |
 | `services/` | The seven systems as microservices, each with its own database, the receiver for their messages, and the checkout that the Live code page releases and breaks |
 | `business/` | The three business processes, their steps, and the worker with its three roles |
-| `k3s/`, `bin/k3s` | The Kubernetes cluster, the YAML for the services, the workers and n8n, and the script that runs it |
+| `k3s/`, `bin/k3s` | The Kubernetes cluster, the YAML for the services, the workers, n8n and the ticket system, and the script that runs it |
 | `n8n/` | The wrapper that attaches to n8n (`attach.cjs`), its workflow, activities and worker, and the sample n8n workflow |
+| `connect/` | One connector for every product that describes its API: the products (`products.toml`, `products.py`), their descriptions (`describe.py`), the activity that carries out any operation (`call.py`), what a workflow calls (`shared.py`) and signed webhooks (`hooks.py`) |
+| `tickets/` | Tickets worked on by a workflow: the workflow and its sweep, the way from a webhook to it (`door.py`), and what prepares the ticket system (`attach.py`) |
+| `busy/` | Two queues with too much to do: jobs of two customers, and prices from a partner that refuses more than five requests a second |
 | `script/` | The wrapper that attaches to a Python script (`attach.py`), and an ordinary script to show it with |
 | `agent/` | The AI agent: OpenCode's settings and hooks (`opencode/`), the harnesses that are programs (`programs.py`, `sessions.py`), the sandbox (`sandbox.py`, `box/`), the process they all run in (`harness.py`), their way out (`gateway.py`, `dialects.py`), the two views (`workflows.py`, `activities.py`) and the order commands (`shop.py`); what the views, the harness and the page share (`shared.py`); how a worker or the page reaches a harness (`client.py`); the small server that starts the harnesses that are programs (`runner.py`); one piece of work of a harness, joined by a repeated attempt (`work.py`); the record of a harness's run (`record.py`) and its output read as it comes (`stream.py`); the models and harnesses to choose from (`providers.toml`, `models.py`, `harnesses.py`), the actions and their outcomes (`actions.py`), the record read back (`history.py`) and counted (`analysis.py`), the comparison (`rerun.py`, `compare.py`) and the monthly check (`tune.py`) |
 | `releases/` | One invoice process in three versions, the release steps (`deploy.py`) and the replay check (`check.py`) |
 | `payroll/` | A payroll run whose data is encrypted before it leaves the worker |
 | `reports/` | A report on a schedule (`schedule.py` creates and deletes it) |
 | `batch/` | Hundreds of statements, one child process each, with a limit on how many run at once; one that fails is counted and the rest go on |
-| `demo/` | The web server (`app.py`, `chat_api.py`, `codec_api.py`, `systems_api.py`), the systems as the pages use them (`company.py`), the Live code page (`live_api.py`, `live.py`, `live_chart.py`, `stories.py`, `source.py`), the reset before a presentation (`stage.py`), the demonstrations (`scenarios/`), the worker manager (`workers.py`), the process view's data (`observe.py`, `timeline.py`), the Performance page (`performance_api.py`, `performance.py`) and the pages (`static/`) |
+| `demo/` | The web server (`app.py`, `chat_api.py`, `codec_api.py`, `systems_api.py`, `products_api.py`), the systems as the pages use them (`company.py`), the Live code page (`live_api.py`, `live.py`, `live_chart.py`, `stories.py`, `source.py`), the reset before a presentation (`stage.py`), the demonstrations (`scenarios/`), the worker manager (`workers.py`), the process view's data (`observe.py`, `timeline.py`), the Performance page (`performance_api.py`, `performance.py`) and the pages (`static/`) |
 | `tools/` | `bootstrap.py` is what `bin/setup` runs: it checks the computer, makes `.venv`, installs the pinned libraries, the Temporal CLI and the chat's harness; `smoke.py` is `./bin/demo test`: it runs real demonstrations through the pages and fails when one fails; `record_histories.py` records the histories that later versions must replay; `make_env.py` builds `.env` from keys you have; `headers.py` keeps the author and the version in every file's header; `same_question.py` shows that a model does not always answer the same; `check_judge.py` tests the comparison of two answers on pairs sorted by hand |
 | `tests/` | Workflow, activity and page-logic tests on the SDK's time-skipping test server, with the real microservices over HTTP, the real agent harness and a scripted model server, and the n8n wrapper around a small engine in Node.js; they never touch the cluster, Kubernetes or a real model. `tests/histories/` holds the recorded histories that every version must replay. The harness's tests are skipped, with the reason, where the harness or a sandbox is missing |
 | `bin/demo` | Starts everything and opens the pages |
@@ -61,7 +64,7 @@ decision = await self.ask_person(
 step: `question-list`, `run-log`, `process-list`, `worker-panel`, `status-bar`, `scale-results`, `chat-list`,
 `chat-panel`, `context-view`, `harness-view`, `stored-view`, `workspace-view`, `pod-list`, `system-facts`, `json-view` (a JSON text as a tree that
 folds), `code-view` (a program with its running line), `time-chart`, `run-times`, `live-controls`, `model-compare`,
-`model-default`, `action-table`, `page-nav` (the tabs). Each page only wires them together (`js/pages/`).
+`model-default`, `action-table`, `run-chart` (one panel for each number of a run), `product-list`, `ticket-list`, `page-nav` (the tabs). Each page only wires them together (`js/pages/`).
 
 ## From the command line
 

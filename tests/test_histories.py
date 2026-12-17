@@ -27,6 +27,7 @@ from live.order import LiveOrderWorkflow
 from live.release import ReleaseWorkflow
 from purchase.workflows import PurchaseWorkflow
 from releases import v1, v2, v2_patched
+from tickets.workflow import TicketWorkflow
 from tools import record_histories as histories
 from tour.workflows import OrderWorkflow
 
@@ -43,6 +44,7 @@ CODE: dict[str, list[type]] = {
     "live-order": [LiveOrderWorkflow],
     "live-release": [ReleaseWorkflow],
     "live-incident": [IncidentWorkflow],
+    "ticket": [TicketWorkflow],
 }
 """Each recorded workflow, and the code that must still be able to continue it. An invoice that started on version 1
 may be continued by version 1 or by the patched version 2; one that started on version 2 only by version 2."""

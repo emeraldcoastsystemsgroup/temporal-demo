@@ -33,6 +33,8 @@ from agent.workflows import ConversationWorkflow, PostWorkflow
 from batch import activities as batch_activities
 from batch import shared as batch_shared
 from batch.workflows import BatchWorkflow, StatementWorkflow
+from connect import call as connect_call
+from connect import products as connect_products
 from pipeline import activities as pipeline_activities
 from pipeline import processes
 from pipeline.workflow import FiveStepProcess
@@ -45,6 +47,7 @@ from tour.workflows import OrderWorkflow
 from .chats import Chat
 from .harness_process import HarnessProcess
 from .model_server import ModelServer
+from .ticket_server import TicketServer
 
 
 @pytest.fixture(scope="session")
@@ -225,3 +228,16 @@ async def start(env: WorkflowEnvironment, agent_worker: str) -> AsyncIterator[Ca
     for chat in chats:
         with contextlib.suppress(RPCError):  # it has ended by itself
             await chat.workflow.terminate()
+
+
+@pytest.fixture
+def tickets(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[TicketServer]:
+    """A ticket system with one ticket, connected as the product ``gitea``."""
+    server = TicketServer()
+    server.open(1)
+    monkeypatch.setattr(connect_products, "STATE", tmp_path)
+    monkeypatch.setattr(connect_call, "LOSE_REPLY", tmp_path / "lose-reply")
+    product = connect_products.Product("gitea", "Gitea", "", "/swagger.v1.json", "token {key}", url=server.url)
+    monkeypatch.setattr(connect_call, "products", lambda: {"gitea": product})
+    yield server
+    server.close()

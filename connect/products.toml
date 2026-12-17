@@ -1,0 +1,47 @@
+# The products that can be connected, and how each one is reached.
+#
+# url          its address. The setting <NAME>_URL in .env replaces it
+# description  where it describes its API as JSON: a path on that address, or an address of its own
+# sign_in      the Authorization header, with {key} for the setting <NAME>_KEY of .env
+# key_file     where the key is when .env has none
+# about        what it is
+
+[gitea]
+name = "Gitea"
+about = "Tickets and code. It runs here, in Kubernetes"
+url = "http://127.0.0.1:3300"
+description = "/swagger.v1.json"
+sign_in = "token {key}"
+key_file = "k3s/state/token-tickets"
+
+[jira]
+name = "Jira"
+about = "Tickets"
+description = "https://developer.atlassian.com/cloud/jira/platform/swagger-v3.v3.json"
+sign_in = "Basic {key}"
+
+[jira-service]
+name = "Jira Service Management"
+about = "The customer's side of Jira: requests, approvals, service levels"
+description = "https://developer.atlassian.com/cloud/jira/service-desk/swagger.v3.json"
+sign_in = "Basic {key}"
+
+[github]
+name = "GitHub"
+about = "Tickets, code and pipelines"
+url = "https://api.github.com"
+description = "https://raw.githubusercontent.com/github/rest-api-description/main/descriptions/api.github.com/api.github.com.json"
+sign_in = "Bearer {key}"
+
+[pagerduty]
+name = "PagerDuty"
+about = "Incidents and who is on call"
+url = "https://api.pagerduty.com"
+description = "https://raw.githubusercontent.com/PagerDuty/api-schema/main/reference/REST/openapiv3.json"
+sign_in = "Token token={key}"
+
+[argo]
+name = "Argo Workflows"
+about = "Workflows of containers in Kubernetes"
+description = "https://raw.githubusercontent.com/argoproj/argo-workflows/main/api/openapi-spec/swagger.json"
+sign_in = "Bearer {key}"

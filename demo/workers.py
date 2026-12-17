@@ -38,15 +38,20 @@ COMMANDS = {
     "batch": ["batch.worker"],
     "finance": ["business.worker", "--role", "finance"],
     "script": ["script.attach", "script.release:release"],
+    "tickets": ["tickets.worker"],
+    "busy-jobs": ["busy.worker", "--part", "jobs"],
+    "busy-quotes": ["busy.worker", "--part", "quotes"],
     "live-order": ["live.worker", "--program", "order"],
     "live-release": ["live.worker", "--program", "release"],
     "live-incident": ["live.worker", "--program", "incident"],
     "ledger": ["services", "ledger", "--socket", "services/state/ledger.sock"],
+    "partner": ["services", "partner", "--socket", "services/state/partner.sock"],
 }
 """Worker kinds: the module each one runs, and the options that set it apart from another kind's.
 
-Three are not workers but systems that workers talk to, started and crashed the same way: the agent harness, the
-service that calls models through Cline's library, and the ledger, which is the finance system outside the cluster.
+Four are not workers but systems that workers talk to, started and crashed the same way: the agent harness, the
+service that calls models through Cline's library, the ledger, which is the finance system outside the cluster, and the
+partner, whose service takes only a few requests a second.
 """
 
 NAME_PREFIX = {
@@ -63,10 +68,14 @@ NAME_PREFIX = {
     "batch": "s",
     "finance": "f",
     "script": "s1-",
+    "tickets": "t",
+    "busy-jobs": "j",
+    "busy-quotes": "q",
     "live-order": "live",
     "live-release": "rel",
     "live-incident": "inc",
     "ledger": "ledger-",
+    "partner": "partner-",
 }
 """How each kind's workers are named: w1, w2 for orders; a1 for the agent; v2-1 for version 2 of the invoices."""
 

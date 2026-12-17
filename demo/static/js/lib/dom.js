@@ -36,6 +36,23 @@ export function prose(text) {
 }
 
 /**
+ * Show a text in which an address can be opened.
+ *
+ * @param {string} text The text.
+ * @returns {HTMLElement} The text, with a link for every http address in it.
+ */
+export function linked(text) {
+  const box = el("span");
+  for (const part of text.split(/(https?:\/\/[^\s,]+)/)) {
+    if (/^https?:/.test(part)) {
+      const link = el("a", "", part);
+      box.append(Object.assign(link, { href: part, target: "_blank", rel: "noopener" }));
+    } else box.append(part);
+  }
+  return box;
+}
+
+/**
  * Make a button. It is disabled while its work runs, and reports an error.
  *
  * @param {string} label The button's text.

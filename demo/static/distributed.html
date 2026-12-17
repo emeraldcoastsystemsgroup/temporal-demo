@@ -1,0 +1,67 @@
+<!doctype html>
+<!--
+  Distributed systems: a split network, a power cut, a rush, a greedy customer and a limit.
+
+  Author: Roger Murphy <roger.murphy@emeraldcoastsystemsgroup.com>
+  Version: 1.0.0
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Distributed systems</title>
+    <link rel="stylesheet" href="/static/css/app.css" />
+    <script type="module" src="/static/js/pages/distributed.js"></script>
+  </head>
+  <body>
+    <header class="header">
+      <div class="title">
+        <h1>Distributed systems</h1>
+        <span>Real faults and real load, on seven systems with seven databases</span>
+      </div>
+      <status-bar plain></status-bar>
+    </header>
+    <page-nav></page-nav>
+
+    <main class="layout">
+      <section class="panel">
+        <header>
+          <h2>Questions</h2>
+          <span class="small muted">each one runs live</span>
+        </header>
+        <question-list page="distributed"></question-list>
+      </section>
+
+      <div class="stack">
+        <section class="panel">
+          <header><h2>Demonstration</h2></header>
+          <div class="body"><run-log></run-log></div>
+        </section>
+        <section class="panel">
+          <header><h2>Process</h2></header>
+          <div class="body"><process-view></process-view></div>
+        </section>
+      </div>
+
+      <div class="stack side">
+        <section class="panel">
+          <header><h2>What does each system hold?</h2></header>
+          <div class="body"><system-facts></system-facts></div>
+        </section>
+        <section class="panel">
+          <header><h2>What runs in Kubernetes?</h2></header>
+          <div class="body"><pod-list></pod-list></div>
+        </section>
+        <section class="panel">
+          <header>
+            <h2>What runs outside it?</h2>
+            <span class="small muted">on this computer</span>
+          </header>
+          <div class="body">
+            <worker-panel kinds="busy-jobs,busy-quotes,partner,finance" queues="busy-jobs,busy-quotes"></worker-panel>
+          </div>
+        </section>
+      </div>
+    </main>
+  </body>
+</html>

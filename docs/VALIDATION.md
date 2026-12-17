@@ -35,9 +35,12 @@ when a run does not end as it should:
 | `schedule` | A report runs by its schedule; the schedule is run by hand, paused, resumed and asked to make up missed runs | 13.0 |
 | `batch` | 30 statements, one child workflow for each | 9.1 |
 
-`--business` adds every test of the business page (`everything` in `demo/scenarios/pods.py`), 16 in all. They lose
-answers, stop services, kill workers in the middle of a process and send messages twice, in Kubernetes. After each one,
-every system is asked what it holds, and the records have to agree.
+`--business` adds every test of the business page (`everything` in `demo/scenarios/pods.py`), 16 when this was run. They
+lose answers, stop services, kill workers in the middle of a process and send messages twice, in Kubernetes. After each
+one, every system is asked what it holds, and the records have to agree.
+
+Seven were added later: a split network, a power cut of the database, and five for the ticket system. All 23 passed on the
+workstation below, in 5 min 33 s. They have not been run on the clean machine.
 
 ## By hand on that machine
 
@@ -57,7 +60,7 @@ With a local model (Qwen3.6 35B, served by vLLM) for the chat:
 
 | Where | Passed | Skipped | Failed |
 |---|---|---|---|
-| A workstation with all the agent harnesses installed (ARM64, 20 processors) | 842 | 0 | 0 |
+| A workstation with all the agent harnesses installed (ARM64, 20 processors) | 1,008 | 0 | 0 |
 | The clean machine | 776 | 66 | 0 |
 
 On the clean machine the skipped tests are those of the Codex, Cline and Antigravity harnesses: separate programs that

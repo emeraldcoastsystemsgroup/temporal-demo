@@ -1,7 +1,7 @@
 # A small Kubernetes of its own for the demonstration: k3s in one container, beside the Temporal Service.
 #
-# It shares a Docker network with Temporal, so the pods can connect out to it. Only the Kubernetes API and the
-# n8n editor are published, and only on this computer. Start and stop it with ../bin/k3s (up | deploy | stop | status | wipe).
+# It shares a Docker network with Temporal, so the pods can connect out to it. Only the Kubernetes API, the
+# n8n editor and the ticket system are published, and only on this computer. Start and stop it with ../bin/k3s (up | deploy | stop | status | wipe).
 #
 # Author: Roger Murphy <roger.murphy@emeraldcoastsystemsgroup.com>
 # Version: 1.0.0
@@ -22,6 +22,7 @@ services:
     ports:
       - "127.0.0.1:26443:6443"
       - "127.0.0.1:5678:30678"  # the n8n editor
+      - "127.0.0.1:3300:30300"  # the ticket system
 
 networks:
   temporal-network:

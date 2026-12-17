@@ -47,7 +47,7 @@ rules:
   - {apiGroups: [apps], resources: [deployments], resourceNames: [general-worker], verbs: [patch]}
   - apiGroups: [apps]
     resources: [deployments/scale]
-    resourceNames: [general-worker, payments-worker, inventory, payments, shipping, customers, identity, notices]
+    resourceNames: [general-worker, payments-worker, inventory, payments, shipping, customers, identity, notices, tickets]
     verbs: [get, patch]
 ---
 apiVersion: rbac.authorization.k8s.io/v1

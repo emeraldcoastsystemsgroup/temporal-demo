@@ -1,13 +1,14 @@
 /**
  * <run-log>: one demonstration as it runs: the question, the answer it proves, the narration line by line,
- * a progress bar or a table when there is one, and any button the run offers. Set `runId` to follow a run.
+ * a progress bar, a chart or a table when there is one, and any button the run offers. Set `runId` to follow a run.
  * Fires "workflow" with the run's workflow id as soon as it has one.
  *
  * @author Roger Murphy <roger.murphy@emeraldcoastsystemsgroup.com>
  * @version 1.0.0
  */
 import { api, every } from "../lib/api.js";
-import { button, clock, el, render } from "../lib/dom.js";
+import { button, clock, el, linked, render } from "../lib/dom.js";
+import "./run-chart.js";
 
 /** The narration of one run. */
 class RunLog extends HTMLElement {
@@ -49,10 +50,11 @@ class RunLog extends HTMLElement {
     render(this.head, title, el("p", "answer", run.answer));
     this.#actions(run);
     this.#progress(run.progress);
+    this.chart.show(run.chart);
     this.#table(run.table);
     for (const line of run.lines.slice(this.shown)) {
       const item = el("li", line.kind);
-      item.append(el("time", "", clock(new Date(line.t * 1000))), el("span", "", line.text));
+      item.append(el("time", "", clock(new Date(line.t * 1000))), linked(line.text));
       this.list.append(item);
       this.list.scrollTop = this.list.scrollHeight;
     }
@@ -75,9 +77,10 @@ class RunLog extends HTMLElement {
     this.actions = el("div", "actions row");
     this.progress = el("div", "progress hidden");
     this.progress.append(el("div", "fill"), el("span", "text"));
+    this.chart = el("run-chart");
     this.table = el("div", "results");
     this.tableText = "";
-    render(this, this.head, this.actions, this.progress, this.table, this.list);
+    render(this, this.head, this.actions, this.progress, this.chart, this.table, this.list);
   }
 
   /**

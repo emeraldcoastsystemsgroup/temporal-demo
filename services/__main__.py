@@ -13,7 +13,10 @@ from pathlib import Path
 
 import uvicorn
 
-NAMES = ("inventory", "payments", "shipping", "customers", "identity", "notices", "ledger", "webhooks", "checkout")
+NAMES = [
+    *("inventory", "payments", "shipping", "customers", "identity", "notices", "ledger", "webhooks", "checkout"),
+    "partner",
+]
 
 
 def main() -> None:

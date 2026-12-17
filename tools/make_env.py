@@ -24,6 +24,7 @@ from agent.harnesses import HARNESSES
 from agent.models import CALLED, Provider, providers
 from agent.shared import OPENCODE_ID
 from blocks.settings import ROOT, env_file
+from connect.products import products
 
 BUSY = {408, 429, 500, 502, 503, 504, 529}
 """Answers of a server that knows the key and the model, and has no time now."""
@@ -185,6 +186,15 @@ def write(found: dict[str, Found], kept: dict[str, str]) -> str:
     ]
     for provider in _asked():
         lines += _provider_lines(provider, found.get(provider.id), kept)
+    lines += [
+        "",
+        "# " + "-" * 94 + " the products",
+        "# Tickets and workflow tools. docs/INTEGRATIONS.md says what they are for",
+    ]
+    for product in products().values():
+        if not product.key_file:
+            lines += ["", f"# {product.name}. Its key is sent as: {product.sign_in}"]
+            lines += [_line(name, kept.get(name) or "") for name in (f"{product.prefix}_URL", f"{product.prefix}_KEY")]
     written = {line.partition("=")[0] for line in lines if not line.startswith("#")}
     if others := sorted(kept.keys() - written):
         lines += ["", "# Set by hand, or with the form on the chat page", *(_line(name, kept[name]) for name in others)]

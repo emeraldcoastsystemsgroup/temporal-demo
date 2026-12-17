@@ -9,14 +9,17 @@ Version: 1.0.0
 
 from __future__ import annotations
 
+import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException, Request
 from temporalio.client import Client
 from temporalio.service import RPCError, RPCStatusCode
 
 from blocks.inbox import Message
+from connect.hooks import open_news
+from tickets.door import deliver, message_about
 from tour.shared import connect
 
 
@@ -57,5 +60,19 @@ def build(client: Client | None = None) -> FastAPI:
                 raise
             return {"message": "that process has ended"}
         return {"message": "delivered"}
+
+    @api.post("/products/{product}")
+    async def product_news(product: str, request: Request) -> dict[str, str]:
+        """Pass on what the ticket system sends. Temporal has it before the ticket system gets its answer."""
+        secret = os.environ.get(f"{product.upper()}_HOOK_KEY", "")
+        try:
+            news = open_news(secret, request.headers, await request.body())
+        except PermissionError as error:
+            raise HTTPException(401, str(error)) from None
+        message = message_about(news)
+        if message is None:
+            return {"message": f"nothing to do for {news.event}"}
+        taken = await deliver(api.state.client, news.data["issue"], message)
+        return {"message": "delivered" if taken else "that ticket's process has ended"}
 
     return api

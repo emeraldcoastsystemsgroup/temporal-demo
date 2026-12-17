@@ -64,6 +64,7 @@ need_port 7233 "Temporal's gRPC address" temporal-frontend
 need_port 8233 "Temporal's Web UI" temporal-ui
 need_port 26443 "the Kubernetes API" temporal-k3s
 need_port 5678 "the n8n editor" temporal-k3s
+need_port 3300 "the ticket system" temporal-k3s
 if ! answers && taken 8400; then
   echo "Port 8400 (these pages) is already in use by another program. Free it and run ./bin/demo again." >&2
   echo "To see which program: ss -ltnp 'sport = :8400'" >&2
@@ -85,10 +86,13 @@ Everything is running. These open in your browser:
   Live code             $page/
   Demonstrations        $page/demonstrations
   Business processes    $page/business
+  Distributed systems   $page/distributed
+  Integrations          $page/integrations
   Agent chat            $page/chat
   Performance           $page/performance
   Process monitor       $page/watch
   Temporal's own UI     http://localhost:8233
   n8n                   http://localhost:5678   (demo@example.com, password temporal-demo)
+  Tickets               http://localhost:3300   (demo or sam, password temporal-demo)
 TEXT
 [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ] && xdg-open "$page/" >/dev/null 2>&1 || true

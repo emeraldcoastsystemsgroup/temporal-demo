@@ -8,7 +8,7 @@
 import { api, every } from "../lib/api.js";
 import { button, el, render } from "../lib/dom.js";
 
-/** The pods in three groups: workers, microservices and the workflow tool. */
+/** The pods in three groups: workers, microservices, and the workflow and ticket tools. */
 class PodList extends HTMLElement {
   /** Draw the controls and start asking for the pods. */
   connectedCallback() {
@@ -41,7 +41,7 @@ class PodList extends HTMLElement {
     const groups = [
       ["Workers", "worker"],
       ["Microservices", "service"],
-      ["Workflow tool", "tool"],
+      ["Workflow and ticket tools", "tool"],
     ];
     render(
       this.list,
@@ -52,7 +52,7 @@ class PodList extends HTMLElement {
           el(
             "li",
             "small muted",
-            "The n8n tab opens its editor. Sign in with demo@example.com, password temporal-demo.",
+            "The n8n and Tickets tabs open them. Sign in with demo@example.com (n8n) or demo, password temporal-demo.",
           ),
       ]),
     );

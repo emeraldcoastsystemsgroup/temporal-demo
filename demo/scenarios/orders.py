@@ -11,6 +11,7 @@ import time
 from collections.abc import Awaitable, Callable
 from typing import Any
 
+from blocks.containers import HISTORY, docker
 from blocks.policy import HEARTBEAT_TIMEOUT
 from blocks.runner import STICKY_TIMEOUT
 from tour.activities import ledger_entry
@@ -19,9 +20,6 @@ from tour.shared import CARRIER_DOWN, STATE_DIR, Order, next_order_id
 from tour.workflows import OrderWorkflow
 
 from .base import Run, Stage
-
-HISTORY_CONTAINER = "temporal-history"
-"""The History service's container in cluster/docker-compose.yml."""
 
 
 async def happy(stage: Stage, run: Run, params: dict[str, Any]) -> None:
@@ -172,7 +170,7 @@ async def brain(stage: Stage, run: Run, params: dict[str, Any]) -> None:
     while (await handle.query(OrderWorkflow.status)) != "waiting for approval":
         await asyncio.sleep(0.5)
     try:
-        await _docker("stop", HISTORY_CONTAINER)
+        await docker("stop", HISTORY)
         run.say("Stopped Temporal's History service (docker stop temporal-history).", "error")
         began = time.monotonic()
         try:
@@ -184,23 +182,13 @@ async def brain(stage: Stage, run: Run, params: dict[str, Any]) -> None:
                 "warn",
             )
     finally:
-        await _docker("start", HISTORY_CONTAINER)
+        await docker("start", HISTORY)
     run.say("Started History again.", "step")
     status = await _retry(lambda: handle.query(OrderWorkflow.status), seconds=60)
     run.say(f"The order reports: {status}. Its state was in the database throughout.", "ok")
     await handle.execute_update(OrderWorkflow.decide, "approve")
     await follower
     run.say("Every service but the database is stateless. Running that at scale is what Temporal Cloud does.", "point")
-
-
-async def _docker(*args: str) -> None:
-    """Run a docker command against the demo cluster and raise if it fails."""
-    process = await asyncio.create_subprocess_exec(
-        "docker", *args, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.PIPE
-    )
-    _, err = await process.communicate()
-    if process.returncode:
-        raise RuntimeError(f"docker {' '.join(args)} failed: {err.decode().strip()}")
 
 
 async def _retry(call: Callable[[], Awaitable[Any]], seconds: float) -> Any:

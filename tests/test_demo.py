@@ -138,10 +138,13 @@ async def test_each_page_lists_its_own_questions(monkeypatch) -> None:  # type: 
 
     catalogue = SimpleNamespace(catalog={scenario.key: scenario for scenario in CATALOG})
     monkeypatch.setattr(app.state, "scenarios", catalogue, raising=False)
-    first, business = await scenarios(), await scenarios("business")
+    pages = [await scenarios(page) for page in ("", "business", "integrations", "distributed")]
+    first, business, integrations, distributed = pages
     assert "sale" not in {scenario["key"] for scenario in first}
     assert [scenario["key"] for scenario in business][:3] == ["sale", "onboarding", "subscription"]
-    assert len(first) + len(business) == len(CATALOG)
+    assert integrations[0]["key"] == "ticket"
+    assert {"split", "power", "rush"} <= {scenario["key"] for scenario in distributed}
+    assert sum(map(len, pages)) == len(CATALOG)
 
 
 def test_a_pod_is_summarised() -> None:
@@ -244,5 +247,5 @@ def test_the_page_s_kubernetes_account_changes_only_the_deployments_it_names() -
     by_resource = {resource: set(rule.get("resourceNames", [])) for rule in changes for resource in rule["resources"]}
     assert all(names for resource, names in by_resource.items() if resource.startswith("deployments")), by_resource
     assert by_resource["deployments"] == {"general-worker"}
-    assert by_resource["deployments/scale"] == {"general-worker", "payments-worker", *IN_CLUSTER}
+    assert by_resource["deployments/scale"] == {"general-worker", "payments-worker", "tickets", *IN_CLUSTER}
     assert not [rule for rule in role["rules"] if "secrets" in rule["resources"]]

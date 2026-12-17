@@ -4,8 +4,8 @@ Press a button, kill a server in the middle of a payment, and watch the order fi
 
 This is a complete, running [Temporal](https://temporal.io) application with pages that show what it does: 15
 demonstrations that each answer one question a team asks about Temporal, three business processes across seven
-services in Kubernetes, a program whose running line is lit while you edit it, and an AI agent whose work survives a
-crash. Nothing on the pages is played back. Real worker processes run against a multi-service Temporal Service in
+services in Kubernetes, network splits and power cuts with the records checked afterwards, a ticket system that
+repairs the shop, a program whose running line is lit while you edit it, and an AI agent whose work survives a crash. Nothing on the pages is played back. Real worker processes run against a multi-service Temporal Service in
 Docker, and the buttons really kill them.
 
 [![A worker is killed in the middle of a payment, and the order finishes](docs/tour.webp)](docs/DEMONSTRATIONS.md)
@@ -40,7 +40,7 @@ sudo usermod -aG docker $USER     # then sign out and in again, so that your use
 
 * Docker must run as root (rootful, the default of these packages): the Kubernetes container is privileged, which
   rootless Docker does not allow.
-* These ports must be free: 7233 and 8233 (Temporal), 5678 (n8n), 26443 (Kubernetes), 8400 (these pages) and 8420
+* These ports must be free: 7233 and 8233 (Temporal), 5678 (n8n), 3300 (tickets), 26443 (Kubernetes), 8400 (these pages) and 8420
   (models called through Cline's library, when Cline is installed).
   `./bin/demo` says which one is taken when one is.
 * The chat also needs bubblewrap and, on Ubuntu 24.04 or later, an
@@ -90,6 +90,23 @@ page asks each system what it holds, and the run fails if they do not agree.
 
 The same page puts Temporal around software that has never heard of it: the real n8n, and an ordinary Python script.
 
+### Distributed systems: split the network, cut the power
+
+![120 orders at once: the queue and the worker pods, second by second](docs/distributed.webp)
+
+Drop every packet between the workers and Temporal. Kill the database with `kill -9`. Send 120 orders at once, let a
+big customer crowd a small one, call a partner that takes five requests a second. Each run measures what happened and
+checks that nothing was lost or done twice. [The five runs, and what each one teaches](docs/DISTRIBUTED.md)
+
+### Integrations: a ticket that works on itself
+
+![A ticket worked on by a workflow, and the products that can be attached](docs/integrations.webp)
+
+A customer opens a ticket in a real ticket system. A workflow finds the cause, asks in the ticket, takes the answer
+from the ticket, repairs the shop and closes it. The connector reads a product's own description of its API, so every
+operation of Gitea, Jira, GitHub, PagerDuty or Argo Workflows is a step, without code for each.
+[How it is attached, and what happens when webhooks get lost](docs/INTEGRATIONS.md)
+
 ### Agent chat: an agent that survives a crash
 
 ![The agent asks before it places an order](docs/agent-chat.webp)
@@ -117,15 +134,18 @@ has. [How to reuse it](docs/DEVELOPMENT.md#reusable-pieces)
 | Live code | http://localhost:8400/ (`?program=release` or `?program=incident` opens that program) |
 | Demonstrations | http://localhost:8400/demonstrations |
 | Business processes | http://localhost:8400/business |
+| Distributed systems | http://localhost:8400/distributed |
+| Integrations | http://localhost:8400/integrations |
 | Agent chat | http://localhost:8400/chat |
 | Performance | http://localhost:8400/performance |
 | Process monitor | http://localhost:8400/watch (`?id=<workflow id>` opens one process) |
 | Temporal Web UI | http://localhost:8233 |
 | n8n | http://localhost:5678 (`demo@example.com`, password `temporal-demo`; only this computer can open it) |
+| Tickets (Gitea) | http://localhost:3300 (`demo` or `sam`, password `temporal-demo`; only this computer can open it) |
 
 ### What is real, and what is pretend
 
-Temporal, Kubernetes, PostgreSQL, n8n, the agent, the workers and every crash are real. The bank, the warehouse, the
+Temporal, Kubernetes, PostgreSQL, n8n, the ticket system, the agent, the workers and every crash are real. The bank, the warehouse, the
 carrier and the other companies' systems are small services written for this project: they answer over HTTP, keep their
 own databases and can be told to misbehave. No money moves and no email is sent.
 
@@ -153,10 +173,11 @@ The pages listen on 127.0.0.1 only. They answer only at `localhost` or `127.0.0.
 
 - **Workflows are deterministic.** No clock, randomness, network or files in workflow code; all of that is in
   activities.
-- **Recorded histories guard running workflows.** `tests/histories/` holds one history of each workflow, recorded by
-  version 1.0.0 of this code; `tests/test_histories.py` replays them against the code as it is, so a change that
-  would break a workflow already running, such as a step added, removed or moved, fails a test. Record them again
-  when a version is released, and keep the older ones ([how](docs/DEVELOPMENT.md#checks)).
+- **Recorded histories guard running workflows.** `tests/histories/` holds a history of each workflow that waits for
+  people or other systems, recorded by version 1.0.0 of this code; `tests/test_histories.py` replays them against the
+  code as it is, so a change that would break a workflow already running, such as a step added, removed or moved,
+  fails a test. Record them again when a version is released, and keep the older ones
+  ([how](docs/DEVELOPMENT.md#checks)).
 - **Activities are idempotent.** Each may run more than once; the charge and refund use the order id as an
   idempotency key, the way payment APIs do.
 - **A saga undoes on a cancel too.** A cancelled order releases its stock and refunds its card before it ends as
@@ -193,6 +214,8 @@ The pages listen on 127.0.0.1 only. They answer only at `localhost` or `127.0.0.
 | [Live code](docs/LIVE_CODE.md) | The three programs, and what the page lets you break |
 | [The demonstrations](docs/DEMONSTRATIONS.md) | All 15 questions and what each run shows; reading encrypted data in the Web UI |
 | [Business processes](docs/BUSINESS.md) | The processes, the services and their faults, Kubernetes, n8n and scripts |
+| [Distributed systems](docs/DISTRIBUTED.md) | A split network, a power cut, a rush, fairness and limits: what was measured, and what it teaches |
+| [Integrations](docs/INTEGRATIONS.md) | Tickets worked on by a workflow, and the connector that reads a product's own API description |
 | [The agent chat](docs/AGENT.md) | The two views, the hooks, the sandbox, the harnesses and the models |
 | [Performance](docs/PERFORMANCE.md) | Where the time goes, comparing models, choosing the default |
 | [Working on the code](docs/DEVELOPMENT.md) | Every folder, the reusable pieces, the commands, the conventions and the checks |

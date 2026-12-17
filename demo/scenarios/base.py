@@ -50,7 +50,7 @@ class Scenario:
     body: Callable[[Stage, Run, dict[str, Any]], Awaitable[None]] = field(repr=False)
     group: str = ""
     page: str = ""
-    """The page that lists it: empty for the first one, or ``business``."""
+    """The page that lists it: empty for the first one, else ``business``, ``distributed`` or ``integrations``."""
 
     def as_dict(self) -> dict[str, Any]:
         """Convert to plain data for JSON, without the function."""
@@ -79,6 +79,8 @@ class Run:
     actions: list[dict[str, str]] = field(default_factory=list)
     progress: dict[str, Any] | None = None
     table: dict[str, Any] | None = None
+    chart: dict[str, Any] | None = None
+    """Lines over time: the panels, each with its title and its points (seconds, value)."""
     result: Any = None
     unattended: bool = False
     """Nobody watches: the script presses its own buttons."""
@@ -112,6 +114,22 @@ class Run:
             rows: The cells, row by row.
         """
         self.table = {"columns": columns, "rows": rows}
+
+    def draw(self, **values: float) -> None:
+        """Add a point to each line of the chart, at this moment.
+
+        Args:
+            **values: The new values, by the line's name. A name's first letter is written large, ``_`` is a space.
+        """
+        seconds = round(time.time() - self.started, 1)
+        self.chart = self.chart or {"panels": []}
+        for name, value in values.items():
+            title = name.replace("_", " ").capitalize()
+            panel = next((one for one in self.chart["panels"] if one["title"] == title), None)
+            if panel is None:
+                panel = {"title": title, "points": []}
+                self.chart["panels"].append(panel)
+            panel["points"].append([seconds, value])
 
     async def wait_for_action(self, timeout: float) -> str | None:
         """Wait for a person to press one of the buttons.
@@ -161,6 +179,9 @@ class Stage:
         self.company = Company(pool)
         self.scale_results: list[dict[str, Any]] = []
         self.pod_results: list[list[Any]] = []
+        self.rush_results: list[list[Any]] = []
+        self.fair_results: list[list[Any]] = []
+        self.limit_results: list[list[Any]] = []
 
     def workers_ready(self, run: Run, kind: str = "orders", at_least: int = 1) -> None:
         """Make sure enough workers of this kind run, saying so if any had to start.

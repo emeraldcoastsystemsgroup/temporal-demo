@@ -107,13 +107,14 @@ code {
 }
 page-nav {
   display: flex;
-  gap: 4px;
-  padding: 0 24px;
+  flex-wrap: wrap;
+  padding: 0 14px;
   background: var(--surface);
   border-bottom: 1px solid var(--line);
 }
 page-nav a {
-  padding: 11px 16px;
+  padding: 11px 10px;
+  white-space: nowrap;
   font-size: 14px;
   font-weight: 600;
   border-bottom: 3px solid transparent;
@@ -1297,4 +1298,92 @@ dialog.settings .in-use li {
   gap: 10px;
   padding: 5px 0;
   border-top: 1px solid var(--line-soft);
+}
+
+/* ---------- what a product can do ---------- */
+
+product-list input[type="search"] {
+  width: 100%;
+  margin: 10px 0 0;
+  padding: 7px 9px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  font: inherit;
+}
+
+product-list button.current {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.operations {
+  max-height: 420px;
+  overflow: auto;
+}
+
+.operation {
+  padding: 7px 0;
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+
+.operation > div:first-child {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.operation span {
+  white-space: nowrap;
+}
+
+/* ---------- how a run's numbers changed ---------- */
+
+run-chart {
+  display: block;
+  position: relative;
+}
+run-chart .panel-line .small {
+  display: flex;
+  gap: 8px;
+  margin: 10px 0 2px;
+}
+run-chart svg {
+  display: block;
+}
+run-chart .grid {
+  stroke: var(--line-soft);
+}
+run-chart .cross {
+  stroke: var(--faint);
+}
+run-chart .scale {
+  fill: var(--muted);
+  font-size: 11px;
+}
+run-chart .line {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+run-chart .end {
+  fill: var(--accent);
+  stroke: var(--surface);
+  stroke-width: 2;
+}
+run-chart .hint {
+  position: absolute;
+  top: 0;
+  right: 12px;
+  padding: 3px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  font-size: 12px;
+}
+run-chart details {
+  max-height: 200px;
+  margin-top: 4px;
+  overflow: auto;
 }

@@ -281,6 +281,7 @@ spec:
           readinessProbe: {httpGet: {path: /healthz, port: 8080}, periodSeconds: 2}
           env:
             - {name: TEMPORAL_ADDRESS, value: "temporal:7233"}
+            - {name: GITEA_HOOK_KEY, valueFrom: {secretKeyRef: {name: tickets-hook, key: key}}}
           resources: {requests: {cpu: 25m, memory: 64Mi}, limits: {memory: 192Mi}}
           securityContext:
             runAsNonRoot: true
