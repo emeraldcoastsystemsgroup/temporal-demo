@@ -1,0 +1,204 @@
+"""The demonstrations: each one answers a question a customer asks, by running it for real and narrating it.
+
+Every scenario drives the real system: it starts real workflows on the cluster, kills or starts real worker
+processes, and reads the outcome back from the service. On the first page the outside systems (bank, warehouse,
+carrier, supplier, mail) are files that the activities read and write; the business page's are real microservices in
+Kubernetes (``services/``); the agent's model is whichever ``.env`` offers.
+
+Decisions by a person are not taken here: a waiting workflow shows its own buttons on the watch screen (see
+``demo.timeline`` and ``blocks.human``), so the same buttons work for any workflow, started from anywhere.
+
+Modules: ``base`` is what every demonstration is made of. ``orders``, ``processes``, ``agent`` and ``platform`` hold
+the first page's scripts; ``business``, ``failures``, ``attached`` and ``pods`` hold the business page's. This one is
+the catalogue.
+
+Author: Roger Murphy <roger.murphy@emeraldcoastsystemsgroup.com>
+Version: 1.0.0
+"""
+
+from __future__ import annotations
+
+import asyncio
+import itertools
+from typing import Any
+
+from temporalio.client import Client
+
+from purchase.shared import AUTO_APPROVE_LIMIT
+
+from ..workers import WorkerPool
+from . import agent, attached, business, failures, orders, platform, pods, processes
+from .base import Button, Run, Scenario, Stage
+
+__all__ = ["Button", "Run", "Scenario", "Scenarios", "Stage"]
+
+LIMIT = f"${AUTO_APPROVE_LIMIT:,.0f}"
+
+DURABLE, AGENTS, OPERATIONS = "Durable processes", "AI agents", "Running it for real"
+"""The headings the page groups the questions under."""
+
+PROCESSES, FAILURES, EXISTING, KUBERNETES = (
+    "Business processes",
+    "When the systems fail",
+    "Around what is already there",
+    "In Kubernetes",
+)
+"""The headings of the business page."""
+
+CATALOG = [
+    Scenario("happy", "What does a process look like on Temporal?",
+             "Ordinary code. Each step's result is recorded as an event; that history is the process's state.",
+             [Button("Place a $50 order")], orders.happy, DURABLE),
+    Scenario("crash", "What happens if a server dies in the middle of a payment?",
+             "Another worker resumes from the last recorded step. The payment step runs again; the card is "
+             "charged once.",
+             [Button("Crash the worker mid-payment")], orders.crash, DURABLE),
+    Scenario("outage", "What if a system we call is down?",
+             "The step is retried on a schedule written in code and run by Temporal, until the system is back.",
+             [Button("Take the carrier down")], orders.outage, DURABLE),
+    Scenario("approval", "Can a process wait for a person, and undo work if the answer is no?",
+             "Yes. The wait costs nothing and survives restarts; a no runs the undo steps in reverse.",
+             [Button("Order $5,000 (60 s to decide)", {"timeout": 60})], orders.approval, DURABLE),
+    Scenario("purchase", "How are branches, loops and pauses written?",
+             f"As plain if, for and while. Under {LIMIT} the branch approves by policy; at or over it the "
+             "process pauses for a manager. The supplier check loops until confirmed.",
+             [Button(f"3 items, under {LIMIT}", {"unit_price": 150}),
+              Button(f"3 items, over {LIMIT}", {"unit_price": 600})], processes.purchase, DURABLE),
+    Scenario("scale", "How does it scale?",
+             "Add workers. Same code, same queue; throughput follows the number of workers.",
+             [Button("120 orders, 1 worker", {"workers": 1, "count": 120}),
+              Button("120 orders, 4 workers", {"workers": 4, "count": 120})], orders.scale, DURABLE),
+    Scenario("pipeline", "Do we have to rewrite our existing APIs?",
+             "No. Each existing call is wrapped in one line; the chain is written as you would anyway.",
+             [Button("Run five existing calls")], processes.pipeline, DURABLE),
+    Scenario("brain", "What if part of Temporal itself goes down?",
+             "Work pauses, nothing is lost. Every service but the database is stateless.",
+             [Button("Stop the History service")], orders.brain, DURABLE),
+    Scenario("agent", "What happens if a server dies while an AI agent is working?",
+             "Another worker picks up the same turn. Model calls already made are not made, or paid for, again.",
+             [Button("Crash it, seen from inside and outside"), Button("Open the agent chat", href="/chat")],
+             agent.agent_crash, AGENTS),
+    Scenario("model", "What if the AI model is down or rate-limited?",
+             "The agentic turn is retried until the model answers. The conversation waits; nothing is lost.",
+             [Button("Take the model down")], agent.agent_outage, AGENTS),
+    Scenario("deploy", "Can we change the code while processes are running?",
+             "Yes. Each process finishes on the version it started on; new ones get the new version.",
+             [Button("Release version 2 mid-flight")], platform.deploy, OPERATIONS),
+    Scenario("check", "How do we know a change is safe before it ships?",
+             "Replay real histories against the new code in the build. An unsafe edit fails there, not in "
+             "production.",
+             [Button("Test an edit on a running process")], platform.check_edit, OPERATIONS),
+    Scenario("encryption", "Can Temporal read our data?",
+             "No. Data is encrypted before it leaves your workers, with a key only you hold.",
+             [Button("Run an encrypted payroll")], platform.encryption, OPERATIONS),
+    Scenario("schedule", "Does it replace cron?",
+             "Yes. A schedule can be paused, run by hand and asked to make up missed runs, and every run has a "
+             "history.",
+             [Button("Report every 10 seconds")], platform.schedule, OPERATIONS),
+    Scenario("batch", "What about thousands of items at once?",
+             "One child process per item, each with its own history and retries. Losing a worker costs seconds.",
+             [Button("500 statements, lose a worker", {"count": 500})], platform.fan_out, OPERATIONS),
+    Scenario("sale", "Can one order run across five systems?",
+             "Yes. One workflow reserves, charges, ships, waits for the delivery and posts the invoice. Each system "
+             "keeps its own database.",
+             [Button("Order 2 laptops")], business.sale, PROCESSES, "business"),
+    Scenario("onboarding", "How do we open a customer when half the work is waiting?",
+             "Checks run side by side. A provider answers later, a person reviews, reminders go out, and the process "
+             "waits without holding anything.",
+             [Button("A clear case"), Button("An unclear identity", {"name": "Sam Rivera"}),
+              Button("Documents are missing", {"documents": False})], business.onboarding, PROCESSES, "business"),
+    Scenario("subscription", "Can a process run for years?",
+             "One workflow is one customer. It bills every month, and can be changed while it runs.",
+             [Button("Start a subscription")], business.subscription, PROCESSES, "business"),
+    Scenario("lost-reply", "What if the payment went through, but the answer was lost?",
+             "The step is sent again with the same key. The card is charged once.",
+             [Button("Lose two answers")], failures.lost_reply, FAILURES, "business"),
+    Scenario("refused", "What if the last system says no?",
+             "What the others did is taken back, newest first: the saga pattern.",
+             [Button("Ship to Antarctica")], failures.refused, FAILURES, "business"),
+    Scenario("service-down", "What if a service is down?",
+             "The request is repeated until the service is back. The order waits; it does not fail.",
+             [Button("Kill the warehouse service", {"how": "crash"}),
+              Button("Switch the carrier off", {"how": "off"})], failures.service_down, FAILURES, "business"),
+    Scenario("workers-down", "What if every worker dies, or we release in the middle?",
+             "Nothing is lost. New pods read the history and go on.",
+             [Button("Kill every worker", {"how": "crash"}),
+              Button("Release during 6 orders", {"how": "release"})], failures.workers_down, FAILURES, "business"),
+    Scenario("finance-offline", "What about a system behind a firewall, that is offline?",
+             "A special worker runs beside it and connects out. While it is away, its work waits in its queue.",
+             [Button("Switch the finance worker off")], failures.finance_offline, FAILURES, "business"),
+    Scenario("messages", "What if a message arrives twice, or never?",
+             "Twice counts once. After a while without one, the process asks.",
+             [Button("Twice", {"how": "twice"}), Button("Never", {"how": "never"})],
+             failures.messages, FAILURES, "business"),
+    Scenario("script", "Can a script we already have survive a crash?",
+             "Yes, as it is. A wrapper reads the script, finds its functions, and makes every call to one a step.",
+             [Button("Run the release script"), Button("Kill it in the middle", {"how": "crash"})],
+             attached.script_run, EXISTING, "business"),
+    Scenario("n8n", "Can Temporal protect a workflow tool we already have?",
+             "Yes. A wrapper attaches itself to n8n as it starts and makes every node a Temporal step. The workflow in "
+             "n8n stays as it is.",
+             [Button("Run the n8n workflow"), Button("Kill n8n in the middle", {"how": "crash"}),
+              Button("The same kill, without Temporal", {"how": "alone"}),
+              Button("Switch e-mail off", {"how": "down"})], attached.n8n_run, EXISTING, "business"),
+    Scenario("replicas", "What changes when the YAML says 4 workers instead of 1?",
+             "Only the speed, and only where the work waits for these workers.",
+             [Button("40 orders, 1 pod", {"pods": 1}), Button("40 orders, 4 pods", {"pods": 4})],
+             pods.replicas, KUBERNETES, "business"),
+    Scenario("everything", "Does all of it still work?",
+             "Every test above, one after another. After each, every system is asked what it holds.",
+             [Button("Run every test")], pods.everything, KUBERNETES, "business"),
+]  # fmt: skip
+"""The demonstrations, in the order the pages list them."""
+
+
+class Scenarios:
+    """Runs demonstrations in the background and keeps recent runs for the screen."""
+
+    def __init__(self, client: Client, pool: WorkerPool) -> None:
+        """Prepare the catalogue.
+
+        Args:
+            client: The connection to Temporal.
+            pool: The worker processes on this computer.
+        """
+        self.stage = Stage(client, pool)
+        self.catalog = {scenario.key: scenario for scenario in CATALOG}
+        self.runs: dict[str, Run] = {}
+        self._ids = itertools.count(1)
+        self._tasks: set[asyncio.Task[None]] = set()
+
+    def launch(self, key: str, params: dict[str, Any]) -> Run:
+        """Start a scenario in the background and return its run at once.
+
+        Args:
+            key: The demonstration's key.
+            params: The options of the button that was pressed.
+
+        Returns:
+            The new run.
+        """
+        scenario = self.catalog[key]
+        run = Run(id=f"r{next(self._ids)}", scenario=key, question=scenario.question, answer=scenario.answer)
+        self.runs[run.id] = run
+        task = asyncio.create_task(self._guard(run, scenario, params))
+        self._tasks.add(task)
+        task.add_done_callback(self._tasks.discard)
+        return run
+
+    async def _guard(self, run: Run, scenario: Scenario, params: dict[str, Any]) -> None:
+        """Run a scenario's script; any error ends the run as failed, with the error narrated."""
+        try:
+            await scenario.body(self.stage, run, params)
+            run.state = "done"
+        except Exception as error:  # noqa: BLE001 - shown to the presenter instead of lost in a log
+            run.say(f"{type(error).__name__}: {error}", "error")
+            run.state = "failed"
+        finally:
+            run.actions = []
+
+    async def close(self) -> None:
+        """Cancel runs in progress and let them clean up, for example a schedule or a service they stopped."""
+        for task in self._tasks:
+            task.cancel()
+        await asyncio.gather(*self._tasks, return_exceptions=True)

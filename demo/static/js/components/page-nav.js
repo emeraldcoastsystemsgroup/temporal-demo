@@ -1,0 +1,39 @@
+/** <page-nav>: the tabs to every page, the same on all of them, and the two tools that open in a tab of their own.
+ *
+ * @author Roger Murphy <roger.murphy@emeraldcoastsystemsgroup.com>
+ * @version 1.0.0
+ */
+import { el, render } from "../lib/dom.js";
+
+const PAGES = [
+  ["Live code", "/"],
+  ["Demonstrations", "/demonstrations"],
+  ["Business processes", "/business"],
+  ["Agent chat", "/chat"],
+  ["Performance", "/performance"],
+  ["Process monitor", "/watch"],
+];
+const TOOLS = [
+  ["Temporal Web UI", "http://localhost:8233", "Temporal's own view of every workflow"],
+  ["n8n", "http://localhost:5678/workflow/trialRequest0001", "Sign in with demo@example.com, password temporal-demo"],
+];
+
+/** The row of tabs under the header. */
+class PageNav extends HTMLElement {
+  /** Draw the tabs, with the current page marked. */
+  connectedCallback() {
+    const pages = PAGES.map(([label, address]) => {
+      const link = el("a", address === location.pathname ? "current" : "", label);
+      link.href = address;
+      return link;
+    });
+    const tools = TOOLS.map(([label, address, hint]) => {
+      const link = el("a", "tool", `${label} ↗`);
+      Object.assign(link, { href: address, target: "_blank", rel: "noopener", title: hint });
+      return link;
+    });
+    render(this, ...pages, ...tools);
+  }
+}
+
+customElements.define("page-nav", PageNav);

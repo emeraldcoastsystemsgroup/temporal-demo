@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+# Start, stop and inspect the Temporal cluster in ../cluster (Docker).
+#
+#   bin/cluster up       start it (first start also creates the database tables)
+#   bin/cluster stop     stop it; every workflow is kept in PostgreSQL
+#   bin/cluster status   what is running, and whether the Frontend answers
+#   bin/cluster logs [service]   follow the logs (history, matching, frontend, worker ...)
+#   bin/cluster wipe     stop it and delete the database: a brand-new cluster next time
+#
+# Author: Roger Murphy <roger.murphy@emeraldcoastsystemsgroup.com>
+# Version: 1.0.0
+set -euo pipefail
+here="$(cd "$(dirname "$0")/.." && pwd)"
+temporal="$here/bin/temporal"
+
+# Run docker compose on the cluster's file, from any folder.
+compose() { docker compose --project-directory "$here/cluster" -f "$here/cluster/docker-compose.yml" "$@"; }
+
+# Keep finished workflows for 30 days, so old conversations can be opened again. Temporal's own setting is 3 days.
+keep_history() { "$temporal" operator namespace update --namespace default --retention 30d >/dev/null 2>&1; }
+
+case "${1:-status}" in
+  up|start)
+    compose up -d --quiet-pull
+    printf 'waiting for the Frontend'
+    for _ in $(seq 1 60); do
+      if "$temporal" operator cluster health >/dev/null 2>&1 && keep_history; then
+        printf '\nTemporal is up.\n  gRPC (workers, clients, CLI): localhost:7233\n  Web UI: http://localhost:8233\n'
+        exit 0
+      fi
+      printf '.'; sleep 2
+    done
+    printf '\nThe Frontend did not answer in 2 minutes. Look at: bin/cluster logs frontend\n' >&2
+    exit 1
+    ;;
+  stop)
+    compose stop
+    echo "Stopped. Workflows are kept in the temporal-pgdata volume; bin/cluster up brings them back."
+    ;;
+  status)
+    compose ps -a --format 'table {{.Name}}\t{{.State}}\t{{.Status}}'
+    if "$temporal" operator cluster health >/dev/null 2>&1; then
+      echo "Frontend answers on localhost:7233. Web UI: http://localhost:8233"
+    else
+      echo "Frontend does not answer on localhost:7233. Start it with: bin/cluster up"
+    fi
+    ;;
+  logs)
+    shift
+    service="${1:-}"
+    case "$service" in history|matching|frontend|worker|ui|setup|create-namespace) service="temporal-$service" ;; esac
+    compose logs -f --tail 50 ${service:+"$service"}
+    ;;
+  wipe)
+    compose down -v
+    echo "Removed the containers and the database. bin/cluster up builds a new, empty cluster."
+    ;;
+  *)
+    sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'
+    exit 2
+    ;;
+esac

@@ -1,0 +1,77 @@
+# The real n8n, unchanged, with Temporal attached to it, and the worker that goes with it in the same pod.
+#
+# One line attaches it: NODE_OPTIONS below loads n8n/attach.cjs into n8n's process. The editor is at
+# http://127.0.0.1:5678 (demo@example.com, password temporal-demo); only this computer can open it.
+#
+# Author: Roger Murphy <roger.murphy@emeraldcoastsystemsgroup.com>
+# Version: 1.0.0
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: n8n-settings, namespace: business}
+data:
+  N8N_DIAGNOSTICS_ENABLED: "false"
+  N8N_VERSION_NOTIFICATIONS_ENABLED: "false"
+  N8N_PERSONALIZATION_ENABLED: "false"
+  N8N_SECURE_COOKIE: "false"
+  N8N_INSTANCE_OWNER_MANAGED_BY_ENV: "true"
+  N8N_INSTANCE_OWNER_EMAIL: demo@example.com
+  N8N_INSTANCE_OWNER_FIRST_NAME: Demo
+  N8N_INSTANCE_OWNER_LAST_NAME: User
+  N8N_INSTANCE_OWNER_PASSWORD_HASH: $2a$10$gQw6cOEFnaZbBLCCWMeO2.f9zetmo1q/f/16oXdEenWgPbYfrs/MK
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: n8n
+  namespace: business
+  labels: {app: n8n, kind: tool}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector: {matchLabels: {app: n8n}}
+  template:
+    metadata: {labels: {app: n8n, kind: tool}}
+    spec:
+      terminationGracePeriodSeconds: 20
+      enableServiceLinks: false  # Kubernetes would set N8N_PORT to the Service's address, and n8n would read it
+      securityContext: {fsGroup: 1000}
+      initContainers:
+        - name: files
+          image: temporal-demo:IMAGE_TAG
+          command: [cp, n8n/attach.cjs, n8n/trial-request.json, /attach/]
+          volumeMounts: [{name: attach, mountPath: /attach}]
+        - name: workflow  # put the sample workflow into n8n, and switch it on
+          image: docker.n8n.io/n8nio/n8n:3.6.5
+          command: [sh, -c, "n8n import:workflow --input=/attach/trial-request.json && n8n publish:workflow --id=trialRequest0001"]
+          envFrom: [{configMapRef: {name: n8n-settings}}]
+          volumeMounts: &volumes
+            - {name: databases, mountPath: /home/node/.n8n, subPath: n8n}
+            - {name: attach, mountPath: /attach}
+      containers:
+        - name: main
+          image: docker.n8n.io/n8nio/n8n:3.6.5
+          ports: [{containerPort: 5678}]
+          readinessProbe: {httpGet: {path: /healthz/readiness, port: 5678}, periodSeconds: 2}
+          envFrom: [{configMapRef: {name: n8n-settings}}]
+          env:
+            - {name: NODE_OPTIONS, value: "--require /attach/attach.cjs"}
+          volumeMounts: *volumes
+          resources: {requests: {cpu: 100m, memory: 300Mi}, limits: {memory: 900Mi}}
+        - name: worker
+          image: temporal-demo:IMAGE_TAG
+          command: [python, -m, n8n.worker, --grace, "10", --name, $(POD)]
+          env:
+            - {name: POD, valueFrom: {fieldRef: {fieldPath: metadata.name}}}
+            - {name: TEMPORAL_ADDRESS, value: "temporal:7233"}
+          resources: {requests: {cpu: 50m, memory: 80Mi}, limits: {memory: 256Mi}}
+      volumes:
+        - {name: databases, persistentVolumeClaim: {claimName: databases}}
+        - {name: attach, emptyDir: {}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: n8n, namespace: business}
+spec:
+  type: NodePort
+  selector: {app: n8n}
+  ports: [{port: 80, targetPort: 5678, nodePort: 30678}]

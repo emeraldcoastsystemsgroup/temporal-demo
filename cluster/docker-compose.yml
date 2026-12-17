@@ -1,0 +1,173 @@
+# A real Temporal Service on this computer: PostgreSQL plus the four Temporal
+# server roles, each in its own container, plus the Web UI.
+#
+# Adapted from Temporal's own compose files (temporalio/samples-server, MIT; see LICENSE):
+# docker-compose-multirole.yaml (one container per role) with the PostgreSQL-only
+# storage of docker-compose-postgres.yml. Left out: Elasticsearch, Loki, Grafana,
+# Jaeger and the nginx load balancer, which the lesson does not need.
+#
+# Start and stop it with ../bin/cluster (up | stop | status | logs | wipe).
+#
+# Only two ports are published, both on this computer only (127.0.0.1):
+#   7233  the Frontend's gRPC port: the one address workers, clients and the CLI use
+#   8233  the Web UI
+#
+# Author: Roger Murphy <roger.murphy@emeraldcoastsystemsgroup.com>
+# Version: 1.0.0
+name: temporal
+
+x-server: &server
+  image: temporalio/server:${TEMPORAL_VERSION:-1.32.3}
+  restart: on-failure
+  networks:
+    - temporal-network
+  volumes:
+    - ./dynamicconfig:/etc/temporal/config/dynamicconfig
+
+x-server-env: &server-env
+  DB: postgres12
+  DB_PORT: "5432"
+  POSTGRES_USER: temporal
+  POSTGRES_PWD: temporal
+  POSTGRES_SEEDS: postgresql
+  DYNAMIC_CONFIG_FILE_PATH: config/dynamicconfig/development-sql.yaml
+  # How many shards workflow state is split into. Fixed for the life of a
+  # self-hosted cluster: it is written to the database on first start.
+  NUM_HISTORY_SHARDS: "4"
+
+services:
+  # The only stateful part. Every workflow's event history lives here.
+  postgresql:
+    image: postgres:${POSTGRESQL_VERSION:-16}
+    container_name: temporal-postgresql
+    environment:
+      POSTGRES_USER: temporal
+      POSTGRES_PASSWORD: temporal
+    networks:
+      - temporal-network
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U temporal"]
+      interval: 5s
+      timeout: 5s
+      retries: 60
+      start_period: 30s
+
+  # Runs once: creates the two databases (temporal, temporal_visibility) and
+  # their tables, then exits.
+  temporal-setup:
+    image: temporalio/admin-tools:${TEMPORAL_VERSION:-1.32.3}
+    container_name: temporal-setup
+    restart: on-failure:6
+    depends_on:
+      postgresql:
+        condition: service_healthy
+    environment:
+      DB: postgres12
+      DB_PORT: "5432"
+      POSTGRES_USER: temporal
+      POSTGRES_PWD: temporal
+      POSTGRES_SEEDS: postgresql
+      SQL_PASSWORD: temporal
+    networks:
+      - temporal-network
+    volumes:
+      - ./scripts:/scripts
+    entrypoint: ["/bin/sh"]
+    command: /scripts/setup-postgres.sh
+
+  # History: owns each workflow's state. Appends events, runs timers, decides
+  # what task comes next. Workflows are spread over the shards.
+  temporal-history:
+    <<: *server
+    container_name: temporal-history
+    depends_on:
+      temporal-setup:
+        condition: service_completed_successfully
+    environment:
+      <<: *server-env
+      TEMPORAL_SERVICES: history
+
+  # Matching: holds the task queues and hands each task to a polling worker.
+  temporal-matching:
+    <<: *server
+    container_name: temporal-matching
+    depends_on:
+      - temporal-history
+    environment:
+      <<: *server-env
+      TEMPORAL_SERVICES: matching
+
+  # Frontend: the public gRPC API. Everything outside the cluster talks to this.
+  temporal-frontend:
+    <<: *server
+    container_name: temporal-frontend
+    depends_on:
+      - temporal-matching
+    environment:
+      <<: *server-env
+      TEMPORAL_SERVICES: frontend
+    ports:
+      - "127.0.0.1:7233:7233"
+    healthcheck:
+      test: ["CMD", "nc", "-z", "temporal-frontend", "7233"]
+      interval: 5s
+      timeout: 3s
+      start_period: 30s
+      retries: 60
+
+  # Worker: Temporal's own background jobs (not your workers), such as
+  # running Schedules' housekeeping and deleting expired workflows.
+  temporal-worker:
+    <<: *server
+    container_name: temporal-worker
+    depends_on:
+      temporal-frontend:
+        condition: service_healthy
+    environment:
+      <<: *server-env
+      TEMPORAL_SERVICES: worker
+      PUBLIC_FRONTEND_ADDRESS: temporal-frontend:7233
+
+  # Runs once: creates the "default" namespace, then exits.
+  temporal-create-namespace:
+    image: temporalio/admin-tools:${TEMPORAL_VERSION:-1.32.3}
+    container_name: temporal-create-namespace
+    restart: on-failure:5
+    depends_on:
+      temporal-frontend:
+        condition: service_healthy
+    environment:
+      TEMPORAL_ADDRESS: temporal-frontend:7233
+      DEFAULT_NAMESPACE: default
+    networks:
+      - temporal-network
+    volumes:
+      - ./scripts:/scripts
+    entrypoint: ["/bin/sh"]
+    command: /scripts/create-namespace.sh
+
+  # The Web UI. It is just another client of the Frontend.
+  temporal-ui:
+    image: temporalio/ui:${TEMPORAL_UI_VERSION:-2.56.4}
+    container_name: temporal-ui
+    depends_on:
+      temporal-frontend:
+        condition: service_healthy
+    environment:
+      TEMPORAL_ADDRESS: temporal-frontend:7233
+      TEMPORAL_CORS_ORIGINS: http://localhost:3000
+    networks:
+      - temporal-network
+    ports:
+      - "127.0.0.1:8233:8080"
+
+networks:
+  temporal-network:
+    driver: bridge
+    name: temporal-network
+
+volumes:
+  pgdata:
+    name: temporal-pgdata

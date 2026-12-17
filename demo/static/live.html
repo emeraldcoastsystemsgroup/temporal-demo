@@ -1,0 +1,55 @@
+<!doctype html>
+<!--
+  The live code: a workflow's own program on the left, with the line it stands on, and its time on the right.
+
+  Author: Roger Murphy <roger.murphy@emeraldcoastsystemsgroup.com>
+  Version: 1.0.0
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Live code</title>
+    <link rel="stylesheet" href="/static/css/app.css" />
+    <link rel="stylesheet" href="/static/css/live.css" />
+    <script type="module" src="/static/js/pages/live.js"></script>
+  </head>
+  <body>
+    <header class="header">
+      <div class="title">
+        <h1>Live code</h1>
+        <span id="subtitle"></span>
+      </div>
+      <status-bar plain></status-bar>
+    </header>
+    <page-nav></page-nav>
+
+    <main class="live">
+      <section class="panel"><live-controls></live-controls></section>
+      <section class="panel code-panel">
+        <header>
+          <nav id="programs" class="files" aria-label="Programs"></nav>
+          <a id="editor" class="small push" href="#">Open in VS Code</a>
+        </header>
+        <code-view></code-view>
+      </section>
+      <div class="stack">
+        <section class="panel">
+          <header>
+            <h2>The time it takes</h2>
+            <span id="run" class="small muted mono"></span>
+            <a id="web-ui" class="small push hidden" target="_blank" rel="noopener">The same in Temporal's Web UI ↗</a>
+          </header>
+          <div class="body"><time-chart></time-chart></div>
+        </section>
+        <section class="panel">
+          <header>
+            <h2 id="last">The last runs</h2>
+            <span class="small muted">select one to see it again</span>
+          </header>
+          <div class="body"><run-times></run-times></div>
+        </section>
+      </div>
+    </main>
+  </body>
+</html>

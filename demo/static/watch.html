@@ -1,0 +1,36 @@
+<!doctype html>
+<!--
+  The process monitor: one workflow, step by step, without the questions.
+
+  Author: Roger Murphy <roger.murphy@emeraldcoastsystemsgroup.com>
+  Version: 1.0.0
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Process monitor</title>
+    <link rel="stylesheet" href="/static/css/app.css" />
+    <script type="module" src="/static/js/pages/watch.js"></script>
+  </head>
+  <body>
+    <header class="header">
+      <div class="title">
+        <h1>Process monitor</h1>
+        <span>Any workflow: its steps, loops, branches, waits and decisions</span>
+      </div>
+      <status-bar></status-bar>
+    </header>
+    <page-nav></page-nav>
+    <main class="layout watch">
+      <section class="panel">
+        <header><h2>Processes</h2></header>
+        <div class="body"><process-list limit="30"></process-list></div>
+      </section>
+      <section class="panel">
+        <header><h2>Process</h2></header>
+        <div class="body"><process-view></process-view></div>
+      </section>
+    </main>
+  </body>
+</html>

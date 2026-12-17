@@ -1,0 +1,86 @@
+# What has been checked
+
+[Back to the front page](../README.md)
+
+These are the results for version 1.0.0, measured on 17 December 2026. Nothing here is estimated, and the last section
+says what was not checked.
+
+## On a machine that had never seen the project
+
+Ubuntu 24.04 with the packages the front page asks for and nothing else: a container with 8 processors and 10 GB of
+memory, on an ARM64 computer. The repository was cloned and one command was run.
+
+| What was run | Result |
+|---|---|
+| `./bin/demo`, with every download and image build | Every page ready in 2 min 54 s |
+| `./bin/demo` again, with everything running | 28 s, and nothing was started twice |
+| `./bin/demo check` | 776 tests passed, 66 skipped, none failed; lint, types and formatting clean; 3 min 6 s |
+| `./bin/demo test --business` | 11 of 11 demonstrations and 16 of 16 business tests passed, in 4 min 52 s |
+| `./bin/demo stop`, then `./bin/demo` | Stopped in 3 s, and up again in 41 s with its data |
+
+`./bin/demo test` drives the pages over HTTP, against the real Temporal Service and real worker processes, and fails
+when a run does not end as it should:
+
+| Demonstration | What has to happen | Seconds |
+|---|---|---|
+| `happy` | An order is charged, reserved, shipped and receipted | 6.5 |
+| `crash` | The worker is killed with `SIGKILL` while the card is charged; another finishes the order, and the card is charged once | 21.6 |
+| `outage` | The carrier answers 503 and then recovers; the order ships | 8.0 |
+| `approval` | Nobody answers, the timer runs out, and the order is undone | 12.1 |
+| `purchase` | A loop over the items, the branch that approves by policy, and a loop until the supplier confirms | 10.1 |
+| `pipeline` | Five ordinary functions as one durable process | 6.0 |
+| `deploy` | A running invoice stays on version 1 while new ones start on version 2 | 18.6 |
+| `check` | The replay check refuses a change that would break a running invoice | 1.5 |
+| `encryption` | Temporal's own database holds only encrypted payroll data | 3.0 |
+| `schedule` | A report runs by its schedule; the schedule is run by hand, paused, resumed and asked to make up missed runs | 13.0 |
+| `batch` | 30 statements, one child workflow for each | 9.1 |
+
+`--business` adds every test of the business page (`everything` in `demo/scenarios/pods.py`), 16 in all. They lose
+answers, stop services, kill workers in the middle of a process and send messages twice, in Kubernetes. After each one,
+every system is asked what it holds, and the records have to agree.
+
+## By hand on that machine
+
+With a local model (Qwen3.6 35B, served by vLLM) for the chat:
+
+| What was done | What happened |
+|---|---|
+| 120 orders with one worker, then with four | 31.0 s, then 8.5 s |
+| Temporal's History service stopped during an order | The order waited, and went on when the service was back |
+| The agent's worker killed in the middle of a turn | The turn went on elsewhere, and no model call that had finished was made again |
+| The model switched off during a turn | The turn retried until the model was back |
+| bubblewrap without its AppArmor profile | `./bin/demo` goes on, and the chat says it is off and why. With the profile it works |
+
+## The local gate
+
+`bin/check` runs Ruff (lint, docstrings, formatting), mypy in strict mode, every test and Prettier.
+
+| Where | Passed | Skipped | Failed |
+|---|---|---|---|
+| A workstation with all the agent harnesses installed (ARM64, 20 processors) | 842 | 0 | 0 |
+| The clean machine | 776 | 66 | 0 |
+
+On the clean machine the skipped tests are those of the Codex, Cline and Antigravity harnesses: separate programs that
+setup does not install.
+
+What the tests cover, beyond each page's and each step's own:
+
+- **Replay.** The histories in `tests/histories/` are replayed against the code as it is.
+- **Cancel at every point of an order.** `tests/test_cancel.py` cancels it while each step is running, for steps that
+  hear of the cancel and for steps that finish first. What was charged is refunded, what was reserved is released, and
+  a parcel that has gone is not taken back.
+- **The sandbox.** The agent's harnesses run in it for real, with a scripted model server in place of the model.
+- **The documents.** Every link, section and file name in them has to exist.
+
+One case has no automatic test: a cancel while a step waits for its next attempt. The SDK's time-skipping test server
+never ends such a run. It was checked by hand against the Temporal CLI's development server, where the order ended
+cancelled and refunded.
+
+## What has not been checked
+
+- **x86-64.** Every run was on ARM64. All the images are published for x86-64 too, and setup has that download and its
+  checksum, but the project has not been run on x86-64.
+- **Temporal Cloud.** The settings for it are there; no run was made against it.
+- **macOS and Windows.** The front page says what they need (a Linux virtual machine, or WSL2); neither was tried.
+- **Hosted models, by a repeatable test.** The tests use a scripted model server. A chat with a provider's model needs
+  your key, and its answers differ from run to run.

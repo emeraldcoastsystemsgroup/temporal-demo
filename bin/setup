@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# Prepare this checkout without activating a virtual environment.
+#
+# Author: Roger Murphy <roger.murphy@emeraldcoastsystemsgroup.com>
+# Version: 1.0.0
+set -euo pipefail
+here="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$here"
+exec "${DEMO_PYTHON:-python3}" -m tools.bootstrap "$@"

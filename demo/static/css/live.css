@@ -1,0 +1,457 @@
+/*
+ * The live code page: the listing, the time chart and the comparison of runs. It uses the colours of app.css.
+ *
+ * Author: Roger Murphy <roger.murphy@emeraldcoastsystemsgroup.com>
+ * Version: 1.0.0
+ */
+main.live {
+  display: grid;
+  gap: 12px;
+  padding: 12px 24px 24px;
+  grid-template-columns: minmax(0, 14fr) minmax(0, 10fr);
+  align-items: start;
+}
+main.live > .panel:first-child {
+  grid-column: 1 / -1;
+}
+main.live .stack > * + * {
+  margin-top: 12px;
+}
+@media (max-width: 1180px) {
+  main.live {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Buttons and the sentence */
+live-controls {
+  display: block;
+}
+live-controls .buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px;
+}
+live-controls .divider {
+  width: 1px;
+  height: 22px;
+  margin: 0 6px;
+  background: var(--line);
+}
+live-controls .says {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 46px;
+  padding: 7px 16px;
+  border-top: 1px solid var(--line-soft);
+}
+live-controls .sentence {
+  font-size: 16px;
+}
+live-controls .sentence.bad {
+  padding: 0 16px;
+  color: var(--bad);
+}
+live-controls .badge {
+  min-width: 74px;
+  padding: 4px 8px;
+  text-align: center;
+}
+.badge.working {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.badge.person {
+  background: var(--wait-soft);
+  color: var(--wait);
+}
+.badge.nobody,
+.badge.stuck {
+  background: var(--bad-soft);
+  color: var(--bad);
+}
+
+/* What the model recommends, and the checks on it */
+live-controls .advice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  padding: 8px 16px;
+  border-top: 1px solid var(--line-soft);
+}
+.advice .check::before {
+  margin-right: 4px;
+  font-weight: 700;
+}
+.advice .check {
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: var(--ok-soft);
+  color: var(--ok);
+  font-size: 12.5px;
+}
+.advice .check.ok::before {
+  content: "✓";
+}
+.advice .check.no {
+  background: var(--bad-soft);
+  color: var(--bad);
+}
+.advice .check.no::before {
+  content: "✕";
+}
+
+/* The programs' files, as an editor's tabs */
+.files {
+  display: flex;
+  align-self: stretch;
+  gap: 2px;
+  min-height: 46px;
+  margin: -12px 0 -12px -16px;
+}
+.files .file {
+  display: flex;
+  align-items: center;
+  padding: 0 16px;
+  border-right: 1px solid var(--line-soft);
+  border-bottom: 3px solid transparent;
+  color: var(--muted);
+  font: 13px var(--mono);
+  text-decoration: none;
+}
+.files .file.current {
+  border-bottom-color: var(--accent);
+  color: var(--ink, inherit);
+  font-weight: 600;
+}
+
+/* The listing */
+code-view {
+  display: block;
+  overflow: auto;
+  max-height: max(420px, calc(100vh - var(--listing-top, 286px)));
+  padding: 8px 0 10px;
+}
+.listing {
+  min-width: max-content;
+  font: 12.5px/21px var(--mono);
+}
+.code-line {
+  display: grid;
+  grid-template-columns: 20px 48px 32px 1fr;
+  min-height: 21px;
+  border-left: 4px solid transparent;
+  white-space: pre;
+}
+.code-line .sign {
+  color: var(--ok);
+  text-align: center;
+  font-size: 12px;
+}
+.code-line .number {
+  padding-right: 12px;
+  color: var(--faint);
+  text-align: right;
+}
+.code-line .took {
+  color: var(--ok);
+  font: 600 12px/21px var(--sans);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.code-line .took.again {
+  color: var(--warn);
+}
+.code-line .problem {
+  color: var(--bad);
+  font: 600 12px/21px var(--sans);
+}
+.code-line.new {
+  animation: arrived 3s ease-out;
+}
+.code-line.here {
+  border-left-color: var(--accent);
+  background: var(--accent-soft);
+}
+.code-line.here .sign,
+.code-line.here .took {
+  color: var(--accent);
+}
+.code-line.here[data-state="retrying"] {
+  border-left-color: #d08700;
+  background: var(--warn-soft);
+}
+.code-line.here[data-state="retrying"] :is(.sign, .took) {
+  color: var(--warn);
+}
+.code-line.here[data-state="person"] {
+  border-left-color: var(--wait);
+  background: var(--wait-soft);
+}
+.code-line.here[data-state="person"] :is(.sign, .took) {
+  color: var(--wait);
+}
+.code-line.here:is([data-state="stuck"], [data-state="nobody"]),
+.code-line.wrong {
+  border-left-color: var(--bad);
+  background: var(--bad-soft);
+}
+.code-line.here:is([data-state="stuck"], [data-state="nobody"]) :is(.sign, .took) {
+  color: var(--bad);
+}
+.code-line.here[data-state="working"] .sign {
+  animation: beat 1s ease-in-out infinite;
+}
+.code-word {
+  color: #8a3ffc;
+}
+.code-text {
+  color: #1a7f37;
+}
+.code-number {
+  color: #b35900;
+}
+.code-comment,
+.fold {
+  color: var(--faint);
+}
+.code-call {
+  color: #0b5cad;
+}
+.code-mark {
+  color: #a1436f;
+}
+@keyframes beat {
+  50% {
+    opacity: 0.25;
+  }
+}
+@keyframes arrived {
+  from {
+    background: #fff3b0;
+  }
+}
+
+/* The sums */
+.sums {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.sum {
+  display: flex;
+  flex-direction: column;
+  padding-left: 10px;
+  border-left: 4px solid var(--line);
+}
+.sum b {
+  font-size: 20px;
+  font-variant-numeric: tabular-nums;
+}
+.sum span {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.sum.work {
+  border-left-color: var(--ok);
+}
+.sum.person {
+  border-left-color: var(--wait);
+}
+.sum.rest {
+  border-left-color: #d08700;
+}
+
+/* The chart */
+.chart {
+  position: relative;
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr) 104px;
+  align-items: center;
+  padding-top: 18px;
+}
+.chart:has(.two-high) {
+  padding-top: 32px;
+}
+.chart .name {
+  padding-right: 10px;
+  font-size: 13px;
+  line-height: 1.25;
+}
+.chart .name.current {
+  font-weight: 600;
+}
+.chart .why {
+  display: block;
+  overflow: hidden;
+  color: var(--bad);
+  font-size: 11.5px;
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chart .took {
+  padding-left: 10px;
+  color: var(--muted);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+.chart .took b {
+  color: var(--warn);
+}
+.chart .group {
+  grid-column: 1 / -1;
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.track {
+  position: relative;
+  height: 28px;
+}
+.track.thin {
+  height: 18px;
+}
+.track.axis {
+  height: 20px;
+}
+.track .mark {
+  position: absolute;
+  top: 0;
+  height: 2000px;
+  padding-left: 4px;
+  border-left: 1px solid var(--line-soft);
+  color: var(--faint);
+  font-size: 11px;
+  white-space: nowrap;
+}
+.chart {
+  overflow: hidden;
+}
+.bar {
+  position: absolute;
+  top: 5px;
+  bottom: 5px;
+  min-width: 2px;
+  border-radius: 3px;
+}
+.bar.done {
+  background: #2c9a4b;
+}
+.bar.running {
+  background: var(--accent);
+}
+.bar.failed {
+  min-width: 5px;
+  background: #d4483b;
+}
+.bar.gap {
+  top: 12px;
+  bottom: 12px;
+  border-radius: 0;
+  background: repeating-linear-gradient(90deg, #d08700 0 5px, transparent 5px 9px);
+}
+.bar.person,
+.bar.wait {
+  background: #8a70c9;
+}
+.bar.stuck {
+  background: repeating-linear-gradient(135deg, #d4483b 0 6px, #eb8c82 6px 12px);
+}
+.bar.worker {
+  top: 5px;
+  bottom: 5px;
+  background: #93a1b0;
+}
+.bar.worker.killed {
+  border-right: 4px solid var(--bad);
+}
+.moments {
+  position: absolute;
+  inset: 0 104px 0 150px;
+  pointer-events: none;
+}
+.moment {
+  position: absolute;
+  top: 16px;
+  bottom: 0;
+  border-left: 1.5px dashed var(--bad);
+}
+.two-high .moment:not(.high) {
+  top: 30px;
+}
+.moment .flag {
+  position: absolute;
+  top: -15px;
+  left: -4px;
+  padding: 0 4px;
+  background: var(--surface);
+  color: var(--bad);
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.note {
+  margin: 12px 0 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--line-soft);
+  font-size: 14px;
+}
+
+/* The comparison */
+.run-times .run {
+  display: grid;
+  grid-template-columns: 84px minmax(0, 1fr) 62px 124px;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 3px 6px;
+  border-color: transparent;
+  font-weight: 400;
+  text-align: left;
+}
+.run-times .run.selected {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.run-times .track {
+  display: flex;
+  height: 14px;
+}
+.run-times .took {
+  font-variant-numeric: tabular-nums;
+}
+.run-times .outcome {
+  color: var(--muted);
+}
+.part.done,
+.swatch.done {
+  background: #2c9a4b;
+}
+.part.person,
+.part.timer,
+.swatch.person {
+  background: #8a70c9;
+}
+.part.rest,
+.swatch.rest {
+  background: #d08700;
+}
+.legend {
+  margin: 8px 0 0;
+}
+.swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin: 0 5px 0 10px;
+  border-radius: 2px;
+}

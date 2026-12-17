@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# Run the repeatable local validation gate without GitHub Actions.
+#
+# Author: Roger Murphy <roger.murphy@emeraldcoastsystemsgroup.com>
+# Version: 1.0.0
+set -euo pipefail
+here="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$here"
+./bin/setup --dev --no-docker
+.venv/bin/ruff check .
+.venv/bin/ruff format --check .
+.venv/bin/mypy
+.venv/bin/python -m pip check
+bash -n bin/demo bin/setup bin/check bin/cluster bin/k3s .githooks/pre-push
+.venv/bin/pytest "$@"
+if command -v npx >/dev/null; then
+  npx --yes prettier@3.6.2 --check 'demo/static/**/*.{js,css}' 'n8n/*.cjs' 'agent/opencode/plugins/*.ts' 'tests/engine/*.cjs'
+else
+  echo 'JavaScript formatting check needs Node.js and npx.' >&2
+  exit 1
+fi

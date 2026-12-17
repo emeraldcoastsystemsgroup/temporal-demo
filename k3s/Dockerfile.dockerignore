@@ -1,0 +1,10 @@
+# Only what the image needs.
+*
+!pyproject.toml
+!requirements.txt
+!tour/__init__.py
+!tour/shared.py
+!blocks/*.py
+!services/*.py
+!business/*.py
+!n8n/*

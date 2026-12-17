@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Validate the demo locally before publishing changes.
+#
+# Author: Roger Murphy <roger.murphy@emeraldcoastsystemsgroup.com>
+# Version: 1.0.0
+set -euo pipefail
+exec "$(git rev-parse --show-toplevel)/bin/check" -q

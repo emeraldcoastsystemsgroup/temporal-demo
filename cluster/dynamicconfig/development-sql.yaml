@@ -1,0 +1,19 @@
+# Settings the Temporal Service reads while it runs.
+#
+# From temporalio/samples-server, folder compose, (c) Temporal Technologies Inc., MIT licence: see cluster/LICENSE.
+# The last two entries were added here.
+limit.maxIDLength:
+  - value: 255
+    constraints: {}
+system.forceSearchAttributesCacheRefreshOnRead:
+  - value: true # Dev setup only. Please don't turn this on in production.
+    constraints: {}
+# Lets `temporal workflow pause` / `unpause` work (an Experimental feature, off by default).
+frontend.WorkflowPauseEnabled:
+  - value: true
+    constraints: {}
+# How long Temporal waits, at most, before it tries a workflow again whose code has a bug. The default is 10 minutes;
+# on this demonstration cluster a repaired workflow should carry on while people watch.
+history.workflowTaskRetryMaxInterval:
+  - value: 2s
+    constraints: {}

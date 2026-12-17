@@ -1,0 +1,91 @@
+#!/usr/bin/env bash
+# The demonstration's own Kubernetes (k3s in the container temporal-k3s), and the microservices and workers in it.
+#
+#   bin/k3s up                 start it, and deploy everything
+#   bin/k3s deploy             build the image from the code as it is now, and apply k3s/*.yaml: what a pipeline does
+#   bin/k3s status             the pods
+#   bin/k3s logs <name>        follow one, for example: bin/k3s logs general-worker
+#   bin/k3s kubectl <words>    any kubectl command
+#   bin/k3s stop               stop it; the databases are kept
+#   bin/k3s wipe               remove it with its databases
+#
+# kubectl always runs inside that container, so these commands cannot reach any other cluster.
+#
+# Author: Roger Murphy <roger.murphy@emeraldcoastsystemsgroup.com>
+# Version: 1.0.0
+set -euo pipefail
+here="$(cd "$(dirname "$0")/.." && pwd)"
+node=temporal-k3s
+n8n_image=docker.n8n.io/n8nio/n8n:3.6.5
+
+# Run docker compose on the file that starts k3s, from any folder.
+compose() { docker compose --project-directory "$here/k3s" -f "$here/k3s/docker-compose.yml" "$@"; }
+
+# Run kubectl inside the container.
+kube() { docker exec -i "$node" kubectl "$@"; }
+
+# Wait until Kubernetes can take deployments. Ends the script when it does not answer.
+wait_for_kubernetes() {
+  printf 'waiting for Kubernetes'
+  for _ in $(seq 1 90); do
+    if kube get serviceaccount default >/dev/null 2>&1; then echo; return; fi
+    printf '.'; sleep 1
+  done
+  printf '\nIt did not answer in 90 seconds. Look at: docker logs %s\n' "$node" >&2
+  exit 1
+}
+
+# Build the image from the code, copy it into k3s, and apply every manifest. Returns when the new pods are ready.
+deploy() {
+  local tag temporal_address
+  docker build --quiet --file "$here/k3s/Dockerfile" --tag temporal-demo:latest "$here" >/dev/null
+  # The image's own id is its tag, so a changed image is a changed YAML, and Kubernetes rolls it out.
+  tag="$(docker image inspect temporal-demo:latest --format '{{.Id}}' | cut -c8-19)"
+  if ! docker exec "$node" ctr images ls -q | grep -q "temporal-demo:$tag"; then
+    docker tag temporal-demo:latest "temporal-demo:$tag"
+    docker save "temporal-demo:$tag" | docker exec -i "$node" ctr images import - >/dev/null
+    docker rmi "temporal-demo:$tag" >/dev/null
+  fi
+  if ! docker exec "$node" ctr images ls -q | grep -qF "$n8n_image"; then
+    echo "copying n8n into Kubernetes (once, about 1.3 GB)"
+    docker image inspect "$n8n_image" >/dev/null 2>&1 || docker pull --quiet "$n8n_image" >/dev/null
+    docker save "$n8n_image" | docker exec -i "$node" ctr images import - >/dev/null
+  fi
+  temporal_address="$(docker inspect temporal-frontend --format '{{(index .NetworkSettings.Networks "temporal-network").IPAddress}}')"
+  sed "s/TEMPORAL_IP/$temporal_address/" "$here/k3s/cluster.yaml" | kube apply -f - >/dev/null
+  if ! kube get secret payments-key -n business >/dev/null 2>&1; then  # made here, once, and stored nowhere else
+    kube create secret generic payments-key -n business --from-literal=key="$(openssl rand -hex 24)" >/dev/null
+  fi
+  for file in services workers n8n shop; do
+    cat "$here/k3s/$file.yaml"
+    echo ---
+  done | sed "s/IMAGE_TAG/$tag/" | kube apply -f - >/dev/null
+  for name in $(kube get deployments -n business -o name); do
+    kube rollout status "$name" -n business --timeout=180s
+  done
+  kube rollout status deployment/checkout -n shop --timeout=180s
+  # How the demonstration reaches this cluster, and only this one: an account for each namespace.
+  mkdir -p "$here/k3s/state"
+  rm -f "$here/k3s/state/token"
+  (umask 077
+   kube get secret dashboard-token -n business -o jsonpath='{.data.token}' | base64 -d >"$here/k3s/state/token-business"
+   kube get secret operator-token -n shop -o jsonpath='{.data.token}' | base64 -d >"$here/k3s/state/token-shop"
+   kube get secret dashboard-token -n business -o jsonpath='{.data.ca\.crt}' | base64 -d >"$here/k3s/state/ca.crt")
+}
+
+case "${1:-status}" in
+  up|start)
+    docker inspect temporal-frontend >/dev/null 2>&1 || "$here/bin/cluster" up
+    compose up -d --quiet-pull
+    wait_for_kubernetes
+    deploy
+    echo "Ready: http://127.0.0.1:8400/business (after: python -m demo)"
+    ;;
+  deploy) deploy ;;
+  status) kube get pods -n business -o wide; kube get pods -n shop -o wide ;;
+  logs) kube logs -n business -f --tail=50 --prefix -l "app=${2:?which one?}" ;;
+  kubectl) shift; kube "$@" ;;
+  stop) compose stop; echo "Stopped. bin/k3s up brings it back, with its databases." ;;
+  wipe) compose down -v; rm -rf "$here/k3s/state"; echo "Removed, with its databases." ;;
+  *) sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+esac

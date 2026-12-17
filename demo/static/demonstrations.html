@@ -1,0 +1,75 @@
+<!doctype html>
+<!--
+  The demonstrations: one question on each card, answered by running it.
+
+  Author: Roger Murphy <roger.murphy@emeraldcoastsystemsgroup.com>
+  Version: 1.0.0
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Temporal demonstrations</title>
+    <link rel="stylesheet" href="/static/css/app.css" />
+    <script type="module" src="/static/js/pages/demonstrations.js"></script>
+  </head>
+  <body>
+    <header class="header">
+      <div class="title">
+        <h1>Temporal demonstrations</h1>
+        <span>Durable execution, on a real cluster and real worker processes</span>
+      </div>
+      <status-bar></status-bar>
+    </header>
+    <page-nav></page-nav>
+
+    <main class="layout">
+      <section class="panel">
+        <header>
+          <h2>Questions</h2>
+          <span class="small muted">each one runs live</span>
+        </header>
+        <question-list></question-list>
+      </section>
+
+      <div class="stack">
+        <section class="panel">
+          <header><h2>Demonstration</h2></header>
+          <div class="body"><run-log></run-log></div>
+        </section>
+        <section class="panel">
+          <header>
+            <h2>Process</h2>
+            <a id="watch-link" class="small hidden" href="/watch">Open in the process monitor</a>
+          </header>
+          <div class="body"><process-view></process-view></div>
+        </section>
+        <section class="panel">
+          <header>
+            <h2>Recent processes</h2>
+            <span class="small muted">select one to watch it</span>
+          </header>
+          <div class="body"><process-list limit="10"></process-list></div>
+        </section>
+      </div>
+
+      <div class="stack side">
+        <section class="panel">
+          <header>
+            <h2>Workers</h2>
+            <span class="small muted">your code, on your machines</span>
+          </header>
+          <div class="body">
+            <worker-panel
+              without="finance,ledger,script,business,business-payments,business-finance,n8n"
+            ></worker-panel>
+          </div>
+        </section>
+        <section class="panel">
+          <header><h2>Scale results</h2></header>
+          <div class="body"><scale-results></scale-results></div>
+        </section>
+      </div>
+    </main>
+  </body>
+</html>

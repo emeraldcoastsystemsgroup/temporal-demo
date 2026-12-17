@@ -1,0 +1,88 @@
+<!doctype html>
+<!--
+  The agent chat: the conversation, what Temporal sees and stores, and what the harness does.
+
+  Author: Roger Murphy <roger.murphy@emeraldcoastsystemsgroup.com>
+  Version: 1.0.0
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Agent chat</title>
+    <link rel="stylesheet" href="/static/css/app.css" />
+    <script type="module" src="/static/js/pages/chat.js"></script>
+  </head>
+  <body>
+    <header class="header">
+      <div class="title">
+        <h1>Agent chat</h1>
+        <span>An open-source agent harness, with Temporal around its loop</span>
+      </div>
+      <status-bar></status-bar>
+    </header>
+    <page-nav></page-nav>
+    <main class="layout chat">
+      <section class="panel history">
+        <header>
+          <h2>Conversations</h2>
+          <div id="new-chat" class="push"></div>
+        </header>
+        <chat-list></chat-list>
+      </section>
+      <section class="panel conversation">
+        <header>
+          <h2>Conversation</h2>
+          <span class="small muted" id="answers"></span>
+        </header>
+        <chat-panel></chat-panel>
+      </section>
+      <div class="stack">
+        <section class="panel">
+          <header>
+            <h2>What does Temporal see?</h2>
+            <div id="break" class="row push"></div>
+          </header>
+          <div class="body">
+            <p id="break-note" class="note small"></p>
+            <process-view empty="Post something to watch its workflow here."></process-view>
+          </div>
+        </section>
+        <section class="panel">
+          <header>
+            <h2>What goes back and forth?</h2>
+            <span class="small muted">the context, and what the model answers; open a line to read all of it</span>
+          </header>
+          <div class="body"><context-view></context-view></div>
+        </section>
+      </div>
+      <div class="stack side">
+        <section class="panel">
+          <header>
+            <h2>What is the harness doing?</h2>
+            <span class="small muted">live, not stored</span>
+          </header>
+          <div class="body"><harness-view></harness-view></div>
+        </section>
+        <section class="panel">
+          <header>
+            <h2>Which files did it make?</h2>
+            <span class="small muted">this conversation's own workspace</span>
+          </header>
+          <div class="body"><workspace-view></workspace-view></div>
+        </section>
+        <section class="panel">
+          <header>
+            <h2>What did Temporal store?</h2>
+            <span class="small muted">context and response, as text</span>
+          </header>
+          <div class="body"><stored-view></stored-view></div>
+        </section>
+        <section class="panel">
+          <header><h2>Who is doing the work?</h2></header>
+          <div class="body"><worker-panel kinds="harness,agent,orders,purchases"></worker-panel></div>
+        </section>
+      </div>
+    </main>
+  </body>
+</html>

@@ -1,0 +1,73 @@
+[project]
+name = "temporal-demo"
+version = "1.0.0"
+description = "Small applications on Temporal, from orders to a chat agent, and a page that demonstrates each one at the push of a button."
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE", "cluster/LICENSE"]
+authors = [{ name = "Roger Murphy", email = "roger.murphy@emeraldcoastsystemsgroup.com" }]
+requires-python = ">=3.12"
+urls = { Repository = "https://github.com/emeraldcoastsystemsgroup/temporal-demo" }
+dependencies = [
+    "temporalio>=1.38,<2",
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.30",
+    "httpx>=0.27",
+    "cryptography>=43",
+    "python-dotenv>=1",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8",
+    "pytest-asyncio>=0.24",
+    "ruff>=0.8",
+    "mypy>=1.13",
+]
+
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["blocks*", "tour*", "purchase*", "pipeline*", "agent*", "releases*", "payroll*", "reports*", "batch*", "services*", "business*", "n8n*", "script*", "live*", "demo*"]
+
+[tool.setuptools.package-data]
+demo = ["static/*.html", "static/css/*", "static/js/*/*.js"]
+agent = ["providers.toml", "box/*", "opencode/*", "opencode/plugins/*"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "N", "B", "UP", "SIM", "BLE", "RUF", "ANN001", "ANN2", "D", "D401"]
+ignore = [
+    "D105",    # magic methods do what their name says
+    "RUF001",  # the narration uses typographic quotes and symbols on purpose
+]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["D102", "D103", "D107", "D401", "ANN"]  # a test's name says what it proves
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+packages = ["blocks", "tour", "purchase", "pipeline", "agent", "releases", "payroll", "reports", "batch", "services", "business", "n8n", "script", "live", "demo", "tools"]
+exclude = ["/state/"]
+
+[[tool.mypy.overrides]]
+module = ["demo.*"]
+disallow_any_generics = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "session"
+asyncio_default_test_loop_scope = "session"
+# A test that hangs ends the run and shows where it stood.
+faulthandler_timeout = 300
+faulthandler_exit_on_timeout = true

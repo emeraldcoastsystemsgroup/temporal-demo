@@ -1,0 +1,63 @@
+# The business workers. A worker is a Deployment like any other: no port, no Service, nothing connects to it. It
+# connects out to the Temporal Service and asks for work.
+#
+# `replicas` is how many copies run. Change it, deploy (bin/k3s deploy, or the pipeline that does it), and Kubernetes
+# starts or stops pods; new ones take work from the same task queue. Temporal needs no setting.
+#
+# Author: Roger Murphy <roger.murphy@emeraldcoastsystemsgroup.com>
+# Version: 1.0.0
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: general-worker
+  namespace: business
+  labels: {app: general-worker, kind: worker}
+spec:
+  replicas: 2
+  selector: {matchLabels: {app: general-worker}}
+  template:
+    metadata: {labels: {app: general-worker, kind: worker}}
+    spec:
+      terminationGracePeriodSeconds: 30  # longer than --grace: a pod that is replaced finishes its steps first
+      containers:
+        - name: main
+          image: temporal-demo:IMAGE_TAG
+          command: [python, -m, business.worker, --role, general, --slots, "2", --grace, "20", --name, $(POD)]
+          env:
+            - {name: POD, valueFrom: {fieldRef: {fieldPath: metadata.name}}}
+            - {name: TEMPORAL_ADDRESS, value: "temporal:7233"}
+          resources: {requests: {cpu: 50m, memory: 80Mi}, limits: {memory: 256Mi}}
+          securityContext:
+            runAsNonRoot: true
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+---
+# The special worker: the only pod, besides the payment provider itself, that gets the payment key.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: payments-worker
+  namespace: business
+  labels: {app: payments-worker, kind: worker}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: payments-worker}}
+  template:
+    metadata: {labels: {app: payments-worker, kind: worker}}
+    spec:
+      terminationGracePeriodSeconds: 30
+      containers:
+        - name: main
+          image: temporal-demo:IMAGE_TAG
+          command: [python, -m, business.worker, --role, payments, --slots, "20", --grace, "20", --name, $(POD)]
+          env:
+            - {name: POD, valueFrom: {fieldRef: {fieldPath: metadata.name}}}
+            - {name: TEMPORAL_ADDRESS, value: "temporal:7233"}
+            - {name: PAYMENTS_KEY, valueFrom: {secretKeyRef: {name: payments-key, key: key}}}
+          resources: {requests: {cpu: 50m, memory: 80Mi}, limits: {memory: 256Mi}}
+          securityContext:
+            runAsNonRoot: true
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}

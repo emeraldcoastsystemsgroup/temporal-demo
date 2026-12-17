@@ -1,0 +1,72 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Dashboard (python -m demo)",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "demo",
+      "cwd": "${workspaceFolder}",
+      "justMyCode": true
+    },
+    {
+      "name": "Order worker (python -m tour.worker)",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "tour.worker",
+      "args": ["--name", "debug"],
+      "cwd": "${workspaceFolder}",
+      "justMyCode": true
+    },
+    {
+      "name": "Agent harness (python -m agent.harness)",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "agent.harness",
+      "cwd": "${workspaceFolder}",
+      "justMyCode": true
+    },
+    {
+      "name": "Agent worker (python -m agent.worker)",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "agent.worker",
+      "args": ["--name", "debug"],
+      "cwd": "${workspaceFolder}",
+      "justMyCode": true
+    },
+    {
+      "name": "Start one order (python -m tour.start)",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "tour.start",
+      "cwd": "${workspaceFolder}"
+    },
+    {
+      "name": "Finance worker (python -m business.worker)",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "business.worker",
+      "args": ["--role", "finance", "--name", "debug"],
+      "cwd": "${workspaceFolder}",
+      "justMyCode": true
+    },
+    {
+      "name": "Script worker (python -m script.attach)",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "script.attach",
+      "args": ["script.release:release", "--name", "debug"],
+      "cwd": "${workspaceFolder}",
+      "justMyCode": true
+    },
+    {
+      "name": "Tests (pytest)",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "pytest",
+      "args": ["-q"],
+      "cwd": "${workspaceFolder}"
+    }
+  ]
+}

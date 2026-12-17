@@ -1,0 +1,72 @@
+# The shop: one small service that the Live code page releases, breaks and repairs, in a namespace of its own.
+#
+# Author: Roger Murphy <roger.murphy@emeraldcoastsystemsgroup.com>
+# Version: 1.0.0
+apiVersion: v1
+kind: Namespace
+metadata: {name: shop}
+---
+# The account of the release and incident workflows. It can look at this namespace, and change this one deployment.
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: operator, namespace: shop}
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: operator-token
+  namespace: shop
+  annotations: {kubernetes.io/service-account.name: operator}
+type: kubernetes.io/service-account-token
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: operator, namespace: shop}
+rules:
+  - {apiGroups: [""], resources: [pods, pods/log], verbs: [get, list]}
+  - {apiGroups: [""], resources: [services/proxy], resourceNames: ["checkout:80"], verbs: [get, create]}
+  - {apiGroups: [apps], resources: [deployments], resourceNames: [checkout], verbs: [get, patch]}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: operator, namespace: shop}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: operator}
+subjects: [{kind: ServiceAccount, name: operator, namespace: shop}]
+---
+# RELEASE is the version. TAX_RATE is missing here on purpose: version 1.5 needs it.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: checkout
+  namespace: shop
+  labels: {app: checkout, kind: service}
+spec:
+  replicas: 1
+  strategy: {rollingUpdate: {maxSurge: 1, maxUnavailable: 0}}
+  selector: {matchLabels: {app: checkout}}
+  template:
+    metadata: {labels: {app: checkout, kind: service}}
+    spec:
+      terminationGracePeriodSeconds: 2
+      containers:
+        - name: main
+          image: temporal-demo:IMAGE_TAG
+          command: [python, -m, services, checkout, --port, "8080", --grace, "1"]
+          ports: [{containerPort: 8080}]
+          readinessProbe: {httpGet: {path: /healthz, port: 8080}, periodSeconds: 1}
+          env:
+            - {name: RELEASE, value: "1.4.0"}
+            - {name: CURRENCY, value: USD}
+          resources: {requests: {cpu: 25m, memory: 64Mi}, limits: {memory: 160Mi}}
+          securityContext:
+            runAsNonRoot: true
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: checkout, namespace: shop}
+spec:
+  selector: {app: checkout}
+  ports: [{port: 80, targetPort: 8080}]

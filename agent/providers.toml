@@ -1,0 +1,187 @@
+# Every place a model can come from. All of them speak the OpenAI chat-completions API, so one gateway serves them all.
+#
+# This file says where they are. Which ones are used, and with which key, is in .env:
+#
+#   GROQ_API_KEY=...                                   the key, where one is needed
+#   GROQ_MODELS=openai/gpt-oss-120b, qwen/qwen3.8-27b  the models to offer. Without this line the provider is off
+#   GROQ_URL=...                                       another address. OLLAMA_URL, for example
+#   GROQ_READS=131072                                  the most tokens its models can read, when the server does not say
+#
+#   id        the first part of those names, and of a model's id: groq/openai/gpt-oss-120b
+#   label     what the pages call it
+#   url       its address
+#   key       false when it needs no key
+#   local     true when it runs on this computer. Its models are free, and their ids have no "vllm/" in front
+#   also      other names that people give its key. tools/make_env.py looks for them
+#   suggests  models that tools/make_env.py tries when it fills in .env
+#   signed    true when a tool call from another model needs a stand-in signature (Gemini)
+#   template  true when the server takes options for the model's chat template (vLLM)
+#
+# Author: Roger Murphy <roger.murphy@emeraldcoastsystemsgroup.com>
+# Version: 1.0.0
+
+# ------------------------------------------------------------------------------------------------ on this computer
+[[provider]]
+id = "vllm"
+label = "vLLM"
+url = "http://127.0.0.1:8000/v1"
+key = false
+local = true
+template = true
+
+[[provider]]
+id = "ollama"
+label = "Ollama"
+url = "http://127.0.0.1:11434/v1"
+key = false
+local = true
+suggests = ["qwen3:4b-instruct-2507-q4_K_M as Qwen3 4B"]
+
+[[provider]]
+id = "lmstudio"
+label = "LM Studio"
+url = "http://127.0.0.1:1234/v1"
+key = false
+local = true
+
+# ------------------------------------------------------------------------------- one address, many providers' models
+[[provider]]
+id = "litellm"
+label = "LiteLLM"
+url = "http://127.0.0.1:4000/v1"
+
+[[provider]]
+id = "openrouter"
+label = "OpenRouter"
+url = "https://openrouter.ai/api/v1"
+suggests = [
+  "nvidia/nemotron-3-ultra-550b-a55b:free as Nemotron 3 Ultra",
+  "z-ai/glm-5.3:free as GLM 5.3",
+  "google/gemma-4-31b-it:free as Gemma 4 31B",
+]
+
+[[provider]]
+id = "huggingface"
+label = "Hugging Face"
+url = "https://router.huggingface.co/v1"
+also = ["HF_TOKEN"]
+suggests = ["openai/gpt-oss-120b:cheapest"]
+
+[[provider]]
+id = "vercel"
+label = "Vercel AI Gateway"
+url = "https://ai-gateway.vercel.sh/v1"
+also = ["AI_GATEWAY_API_KEY"]
+
+[[provider]]
+id = "requesty"
+label = "Requesty"
+url = "https://router.requesty.ai/v1"
+
+[[provider]]
+id = "aihubmix"
+label = "AIHubMix"
+url = "https://aihubmix.com/v1"
+
+# ---------------------------------------------------------------------------------------------- one provider each
+[[provider]]
+id = "groq"
+label = "Groq"
+url = "https://api.groq.com/openai/v1"
+suggests = ["openai/gpt-oss-120b", "openai/gpt-oss-20b", "qwen/qwen3.8-27b as Qwen3.8 27B"]
+
+[[provider]]
+id = "gemini"
+label = "Google"
+url = "https://generativelanguage.googleapis.com/v1beta/openai"
+also = ["GOOGLE_API_KEY"]
+signed = true
+suggests = [
+  "gemini-flash-lite-latest as Gemini Flash-Lite",
+  "gemini-3.8-flash as Gemini 3.8 Flash",
+  "gemini-4-hydrogen as Gemini 4 Hydrogen",
+]
+
+[[provider]]
+id = "cerebras"
+label = "Cerebras"
+url = "https://api.cerebras.ai/v1"
+suggests = ["gpt-oss-120b", "qwen-3.8-27b as Qwen3.8 27B"]
+
+[[provider]]
+id = "mistral"
+label = "Mistral"
+url = "https://api.mistral.ai/v1"
+suggests = ["mistral-small-latest as Mistral Small", "codestral-latest as Codestral"]
+
+[[provider]]
+id = "openai"
+label = "OpenAI"
+url = "https://api.openai.com/v1"
+suggests = ["gpt-5.2 as GPT-5.2"]
+
+[[provider]]
+id = "deepseek"
+label = "DeepSeek"
+url = "https://api.deepseek.com/v1"
+suggests = ["deepseek-chat as DeepSeek Chat"]
+
+[[provider]]
+id = "xai"
+label = "xAI"
+url = "https://api.x.ai/v1"
+suggests = ["grok-4 as Grok 4"]
+
+[[provider]]
+id = "together"
+label = "Together AI"
+url = "https://api.together.xyz/v1"
+also = ["TOGETHERAI_API_KEY"]
+suggests = ["meta-llama/Llama-3.3-70B-Instruct-Turbo as Llama 3.3 70B"]
+
+[[provider]]
+id = "fireworks"
+label = "Fireworks AI"
+url = "https://api.fireworks.ai/inference/v1"
+
+[[provider]]
+id = "sambanova"
+label = "SambaNova"
+url = "https://api.sambanova.ai/v1"
+
+[[provider]]
+id = "nebius"
+label = "Nebius"
+url = "https://api.tokenfactory.nebius.com/v1"
+
+[[provider]]
+id = "moonshot"
+label = "Moonshot"
+url = "https://api.moonshot.ai/v1"
+
+[[provider]]
+id = "zai"
+label = "Z.ai"
+url = "https://api.z.ai/api/paas/v4"
+
+[[provider]]
+id = "qwen"
+label = "Alibaba Qwen"
+url = "https://dashscope-intl.aliyuncs.com/compatible-mode/v1"
+also = ["DASHSCOPE_API_KEY"]
+
+[[provider]]
+id = "baseten"
+label = "Baseten"
+url = "https://inference.baseten.co/v1"
+
+[[provider]]
+id = "minimax"
+label = "MiniMax"
+url = "https://api.minimax.io/v1"
+
+# ------------------------------------------------------------------------------------------------------- your own
+[[provider]]
+id = "custom"
+label = "My server"
+url = ""

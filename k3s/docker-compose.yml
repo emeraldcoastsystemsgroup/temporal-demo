@@ -1,0 +1,33 @@
+# A small Kubernetes of its own for the demonstration: k3s in one container, beside the Temporal Service.
+#
+# It shares a Docker network with Temporal, so the pods can connect out to it. Only the Kubernetes API and the
+# n8n editor are published, and only on this computer. Start and stop it with ../bin/k3s (up | deploy | stop | status | wipe).
+#
+# Author: Roger Murphy <roger.murphy@emeraldcoastsystemsgroup.com>
+# Version: 1.0.0
+name: temporal-k3s
+
+services:
+  k3s:
+    image: rancher/k3s:v1.31.2-k3s1
+    container_name: temporal-k3s
+    hostname: temporal-k3s
+    command: server --disable=traefik --disable=metrics-server --disable=servicelb --tls-san=127.0.0.1
+    privileged: true  # k3s runs containers inside this one
+    mem_limit: 3g
+    tmpfs: [/run, /var/run]
+    volumes:
+      - data:/var/lib/rancher/k3s
+    networks: [temporal-network]
+    ports:
+      - "127.0.0.1:26443:6443"
+      - "127.0.0.1:5678:30678"  # the n8n editor
+
+networks:
+  temporal-network:
+    external: true
+    name: temporal-network
+
+volumes:
+  data:
+    name: temporal-k3s-data

@@ -1,0 +1,128 @@
+# Working on the code
+
+[Back to the front page](../README.md)
+
+## What is in the repository
+
+| Folder | What it is |
+|---|---|
+| `blocks/` | Reusable building blocks: `HumanTask` (a workflow base class that pauses for a person's decision), `Inbox` (messages from other systems, each counted once), `Undo` (a saga's undo steps), standard step settings (timeouts, heartbeat, retry policy, step labels), the worker runner every worker uses, the encryption codec, a heartbeat helper, access to one Kubernetes namespace (`kubernetes.py`) and a small locked JSON store |
+| `live/` | The three programs of the Live code page, their steps, the checkout's releases (`shop.py`) and the checks on a model's advice (`advice.py`) |
+| `tour/` | The order process: charge, reserve, a person's approval for large orders, ship, receipt; undo on a "no" or a cancel |
+| `purchase/` | The purchase request: a loop, a branch, a pause for a person, and a loop until the supplier confirms |
+| `pipeline/` | Five existing functions, each wrapped in one line, chained as a durable process |
+| `services/` | The seven systems as microservices, each with its own database, the receiver for their messages, and the checkout that the Live code page releases and breaks |
+| `business/` | The three business processes, their steps, and the worker with its three roles |
+| `k3s/`, `bin/k3s` | The Kubernetes cluster, the YAML for the services, the workers and n8n, and the script that runs it |
+| `n8n/` | The wrapper that attaches to n8n (`attach.cjs`), its workflow, activities and worker, and the sample n8n workflow |
+| `script/` | The wrapper that attaches to a Python script (`attach.py`), and an ordinary script to show it with |
+| `agent/` | The AI agent: OpenCode's settings and hooks (`opencode/`), the harnesses that are programs (`programs.py`, `sessions.py`), the sandbox (`sandbox.py`, `box/`), the process they all run in (`harness.py`), their way out (`gateway.py`, `dialects.py`), the two views (`workflows.py`, `activities.py`) and the order commands (`shop.py`); what the views, the harness and the page share (`shared.py`); how a worker or the page reaches a harness (`client.py`); the small server that starts the harnesses that are programs (`runner.py`); one piece of work of a harness, joined by a repeated attempt (`work.py`); the record of a harness's run (`record.py`) and its output read as it comes (`stream.py`); the models and harnesses to choose from (`providers.toml`, `models.py`, `harnesses.py`), the actions and their outcomes (`actions.py`), the record read back (`history.py`) and counted (`analysis.py`), the comparison (`rerun.py`, `compare.py`) and the monthly check (`tune.py`) |
+| `releases/` | One invoice process in three versions, the release steps (`deploy.py`) and the replay check (`check.py`) |
+| `payroll/` | A payroll run whose data is encrypted before it leaves the worker |
+| `reports/` | A report on a schedule (`schedule.py` creates and deletes it) |
+| `batch/` | Hundreds of statements, one child process each, with a limit on how many run at once; one that fails is counted and the rest go on |
+| `demo/` | The web server (`app.py`, `chat_api.py`, `codec_api.py`, `systems_api.py`), the systems as the pages use them (`company.py`), the Live code page (`live_api.py`, `live.py`, `live_chart.py`, `stories.py`, `source.py`), the reset before a presentation (`stage.py`), the demonstrations (`scenarios/`), the worker manager (`workers.py`), the process view's data (`observe.py`, `timeline.py`), the Performance page (`performance_api.py`, `performance.py`) and the pages (`static/`) |
+| `tools/` | `bootstrap.py` is what `bin/setup` runs: it checks the computer, makes `.venv`, installs the pinned libraries, the Temporal CLI and the chat's harness; `smoke.py` is `./bin/demo test`: it runs real demonstrations through the pages and fails when one fails; `record_histories.py` records the histories that later versions must replay; `make_env.py` builds `.env` from keys you have; `headers.py` keeps the author and the version in every file's header; `same_question.py` shows that a model does not always answer the same; `check_judge.py` tests the comparison of two answers on pairs sorted by hand |
+| `tests/` | Workflow, activity and page-logic tests on the SDK's time-skipping test server, with the real microservices over HTTP, the real agent harness and a scripted model server, and the n8n wrapper around a small engine in Node.js; they never touch the cluster, Kubernetes or a real model. `tests/histories/` holds the recorded histories that every version must replay. The harness's tests are skipped, with the reason, where the harness or a sandbox is missing |
+| `bin/demo` | Starts everything and opens the pages |
+| `bin/setup`, `bin/check` | `bin/setup` prepares the checkout (`tools/bootstrap.py`); `bin/check` runs the whole local gate: lint, formatting, strict types and every test, without Docker |
+| `.githooks/` | `pre-push` runs `bin/check` before a push. Turn it on once per clone: `git config core.hooksPath .githooks` |
+| `cluster/`, `bin/cluster` | The Temporal Service in Docker Compose, and the script that starts, stops, inspects or wipes it |
+| `docs/TOUR.md` | A one-hour guided tour on the command line, step by step, with what you should see |
+
+## Reusable pieces
+
+![The process monitor: one workflow's steps, waits and decisions, drawn from its history](process-monitor.webp)
+
+**The process view** (`<process-view workflow-id="...">` in `demo/static/js/components/process-view.js`), alone at
+http://localhost:8400/watch, draws any workflow from its event history, whatever the workflow is. The server folds the history into a timeline
+(`demo/timeline.py`): steps, loops, branches, agentic turns, child processes, waits, decisions, inputs and the
+outcome. Two optional
+conventions make it richer:
+
+* a step's summary labels it (`step_options(seconds, "Loop: check item 2 of 3")`); a summary beginning `Loop:` or
+  `Branch:` tags the step as a loop iteration or the branch taken. The same labels appear in the Temporal Web UI;
+* a workflow that inherits `blocks.human.HumanTask` answers the `awaiting` query and accepts the `decide` update, so
+  the view shows its open question with one button per option. The update's validator refuses a choice that is not
+  offered before anything reaches the history, and the button reports why.
+
+**A person's decision in a workflow** is one line with `HumanTask`:
+
+```python
+decision = await self.ask_person(
+    "Approve purchase-0142 for $1,800?", ["approve", "reject"], timeout=timedelta(days=3), on_timeout="reject"
+)
+```
+
+**Encryption** is one argument to the client: `connect(encrypted_converter(codec))`, with `EncryptionCodec` from
+`blocks/codec.py`. Workflow and activity code does not change.
+
+**The pages' other components** (`demo/static/js/components/`) are plain custom elements with no framework or build
+step: `question-list`, `run-log`, `process-list`, `worker-panel`, `status-bar`, `scale-results`, `chat-list`,
+`chat-panel`, `context-view`, `harness-view`, `stored-view`, `workspace-view`, `pod-list`, `system-facts`, `json-view` (a JSON text as a tree that
+folds), `code-view` (a program with its running line), `time-chart`, `run-times`, `live-controls`, `model-compare`,
+`model-default`, `action-table`, `page-nav` (the tabs). Each page only wires them together (`js/pages/`).
+
+## From the command line
+
+```bash
+source .venv/bin/activate                  # once in each terminal: the project's Python and libraries
+python -m tour.worker                      # an order worker; Ctrl-C kills it at once, SIGTERM drains it
+python -m tour.start --amount 5000         # an order that waits for approval
+python -m purchase.worker                  # a purchase worker
+python -m purchase.start --unit-price 600  # a request over the limit: waits for a manager
+bin/temporal workflow update execute --workflow-id <id> --name decide --input '"approve"'
+python -m tour.load --count 300            # a load test; compare one worker with four
+python -m pipeline.worker                  # the five-step worker
+python -m pipeline.start acme              # one contract through the five steps
+
+python -m business.start order             # an order in Kubernetes; --address Antarctica is refused
+python -m business.start customer --name "Sam Rivera"    # needs a review
+python -m business.start subscription
+
+python -m agent.harness                    # the agent harness in its sandbox
+python -m agent.worker                     # an agent worker (orders placed in a chat also need tour.worker)
+python -m agent.start "what is in stock?"  # one post; see --help for the view and for continuing a conversation
+
+python -m releases.worker --build v1       # an invoice worker on version 1 (or v2)
+python -m releases.deploy current v2       # send new invoices to version 2; `status` shows what is still running
+python -m releases.check <workflow id>     # replay a running invoice against each version of the code
+
+python -m reports.worker
+python -m reports.schedule create --every 30   # without --every: nightly at 02:00 America/Chicago time
+
+python -m batch.worker
+python -m batch.start --count 1000 --at-once 100
+
+bin/temporal workflow show -w <payroll id> --codec-endpoint http://localhost:8400/codec   # read an encrypted process
+```
+
+## Conventions
+
+* **Header.** Every source file starts with a comment that says what it is for, then the author and the version.
+  `pyproject.toml` holds both. `python -m tools.headers --write` corrects the headers, and
+  `python -m tools.headers --set 1.1.0` gives the project a new version.
+* **Comments.** Every module, class and function says what it does. Python uses Google-style docstrings (`Args:`,
+  `Returns:`, `Raises:`); JavaScript and TypeScript use JSDoc. A test has none: its name says what it proves. Comments
+  inside a function explain why, not what.
+* **Names** are whole words: `purchase_order`, not `po`.
+* **Formatting** is done by Ruff and Prettier, at 120 columns.
+* **Files written by others** keep their own source and licence: three files in `cluster/` are Temporal's
+  (`cluster/LICENSE`).
+
+`tests/test_conventions.py` fails when a header, a comment or a name does not follow this.
+
+## Checks
+
+```bash
+source .venv/bin/activate
+ruff check . && ruff format --check .      # lint, docstrings and formatting
+mypy                                        # strict type checking of every package
+pytest                                      # about five minutes, on the SDK's test server
+python -m tools.record_histories            # record tests/histories/*-<version>.json again from the code as it is
+npx prettier@3.6.2 --check "demo/static/**/*.{js,css}" "n8n/*.cjs" "agent/opencode/plugins/*.ts" "tests/engine/*.cjs"
+```
+
+Opening the folder in VS Code (`code .` in the `temporal-demo` folder) uses `.vscode/`: the project's `.venv` as the
+interpreter (completions, go-to-definition and type checking through Pylance), Ruff on save, the tests in the
+Testing panel, and launch configurations for the server, a worker and the tests.

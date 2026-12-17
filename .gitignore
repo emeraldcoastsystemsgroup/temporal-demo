@@ -1,0 +1,19 @@
+# Python
+.venv/
+__pycache__/
+*.egg-info/
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+
+# Local state of the pretend outside systems, and the demo's encryption key
+*/state/
+
+# The Temporal CLI binary (downloaded by setup; 117 MB)
+bin/temporal
+
+# The settings, with the keys. .env.example is the one to share
+.env
+
+# The agent harness (downloaded by python -m agent.install; 268 MB)
+bin/opencode

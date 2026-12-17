@@ -1,0 +1,142 @@
+/*
+ * The performance page: the time of each action, the comparison of models, and the counts of actions and outcomes. It
+ * uses the colours of app.css and the chart of live.css.
+ *
+ * Author: Roger Murphy <roger.murphy@emeraldcoastsystemsgroup.com>
+ * Version: 1.0.0
+ */
+.layout.performance {
+  grid-template-columns: 220px minmax(520px, 1fr) minmax(400px, 560px);
+}
+@media (max-width: 1400px) {
+  .layout.performance {
+    grid-template-columns: 200px minmax(0, 1fr);
+  }
+  .layout.performance > .side {
+    grid-column: 1 / -1;
+  }
+}
+
+/* The chart */
+.performance .asked {
+  margin: 0 0 14px;
+  font-weight: 600;
+}
+.performance .sums {
+  grid-template-columns: repeat(6, 1fr);
+}
+.performance .chart {
+  grid-template-columns: 190px minmax(0, 1fr) 70px;
+}
+.performance .track {
+  height: 24px;
+}
+.performance .track.axis {
+  height: 20px;
+}
+.performance .bar.gap {
+  top: 9px;
+  bottom: 9px;
+}
+.bar.reading,
+.sum.reading {
+  --part: #8fb8e0;
+}
+.bar.writing,
+.sum.writing {
+  --part: var(--accent);
+}
+.bar.reading,
+.bar.writing {
+  background: var(--part);
+}
+.sum.reading,
+.sum.writing {
+  border-left-color: var(--part);
+}
+.findings {
+  margin: 14px 0 0;
+  padding: 12px 0 0 18px;
+  border-top: 1px solid var(--line-soft);
+}
+.findings:empty {
+  display: none;
+}
+.findings li + li {
+  margin-top: 5px;
+}
+
+/* The comparison */
+model-compare .decision {
+  margin: 14px 0;
+  padding: 10px 12px;
+  border-left: 4px solid var(--line);
+  background: var(--page);
+}
+model-compare .decision.replace {
+  border-left-color: var(--ok);
+}
+model-compare .step {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line-soft);
+}
+model-compare .step > p {
+  margin: 0 0 6px;
+}
+model-compare .step code {
+  overflow-wrap: anywhere;
+}
+model-compare .contestant {
+  display: grid;
+  grid-template-columns: 110px 112px 62px minmax(0, 1fr);
+  gap: 10px;
+  padding: 4px 0;
+}
+model-compare .contestant .differs {
+  margin: 0;
+  color: var(--muted);
+}
+model-compare .marks i {
+  display: inline-block;
+  width: 9px;
+  height: 14px;
+  margin-right: 2px;
+  border-radius: 2px;
+  background: var(--line);
+  vertical-align: -2px;
+}
+model-compare .marks .yes {
+  background: #2c9a4b;
+}
+model-compare .marks .no {
+  background: #d4483b;
+}
+model-compare td.figure,
+action-table td.figure {
+  font-variant-numeric: tabular-nums;
+}
+
+/* The default model */
+model-default p {
+  margin: 0 0 8px;
+}
+model-default select {
+  width: 100%;
+  margin-bottom: 8px;
+  font-size: 14px;
+  font-weight: 600;
+}
+model-default .last {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line-soft);
+}
+
+/* Actions, outcomes and patterns */
+action-table h3 {
+  margin: 18px 0 6px;
+}
+action-table .badge {
+  margin: 0 4px 3px 0;
+}
