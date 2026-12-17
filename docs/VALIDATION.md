@@ -13,10 +13,10 @@ memory, on an ARM64 computer. The repository was cloned and one command was run.
 | What was run | Result |
 |---|---|
 | `./bin/demo`, with every download and image build | Every page ready in 2 min 54 s |
-| `./bin/demo` again, with everything running | 28 s, and nothing was started twice |
+| `./bin/demo` again, with everything running | Ready in 28 s |
 | `./bin/demo check` | 776 tests passed, 66 skipped, none failed; lint, types and formatting clean; 3 min 6 s |
 | `./bin/demo test --business` | 11 of 11 demonstrations and 16 of 16 business tests passed, in 4 min 52 s |
-| `./bin/demo stop`, then `./bin/demo` | Stopped in 3 s, and up again in 41 s with its data |
+| `./bin/demo stop`, then `./bin/demo` | Stopped in 3 s, and ready again in 41 s |
 
 `./bin/demo test` drives the pages over HTTP, against the real Temporal Service and real worker processes, and fails
 when a run does not end as it should:
