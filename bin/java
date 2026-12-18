@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+# Run one of the demo's Java programs, or build them all.
+#
+#   ./bin/java build                 compile java/ into java/build/install/ (needs a JDK, 11 or newer)
+#   ./bin/java tour.Worker           run a program: the class with its main, then its options
+#   ./bin/java tour.Start --amount 5000
+#   ./bin/java blocks.Contract       list what the Java offers Temporal
+#
+# The programs run on any Java from 8 on. Only the build needs a JDK; it uses the one JAVA_HOME names, else the one
+# on the PATH, else one in ~/.local/opt/. Gradle comes with java/gradlew, which fetches it the first time.
+#
+# Author: Roger Murphy <roger.murphy@emeraldcoastsystemsgroup.com>
+# Version: 1.0.0
+set -euo pipefail
+here="$(cd "$(dirname "$0")/.." && pwd)"
+libraries="$here/java/build/install/temporal-demo/lib"
+
+# Print the folder of a JDK that can compile, or nothing.
+find_jdk() {
+  local candidate
+  for candidate in "${JAVA_HOME:-}" "$(dirname "$(dirname "$(readlink -f "$(command -v javac || true)" || true)")")" \
+    "$HOME"/.local/opt/jdk-*; do
+    if [ -n "$candidate" ] && [ -x "$candidate/bin/javac" ]; then
+      echo "$candidate"
+      return
+    fi
+  done
+}
+
+if [ "${1:-}" = build ]; then
+  jdk="$(find_jdk)"
+  if [ -z "$jdk" ]; then
+    echo "The build needs a JDK (11 or newer): none is named by JAVA_HOME, on the PATH or in ~/.local/opt/." >&2
+    exit 1
+  fi
+  cd "$here/java"
+  JAVA_HOME="$jdk" exec ./gradlew --no-daemon --quiet installDist
+fi
+
+if [ "${1:-}" = can-build ]; then
+  [ -n "$(find_jdk)" ]
+  exit
+fi
+
+if [ ! -d "$libraries" ]; then
+  echo "The Java classes are not built yet: ./bin/java build" >&2
+  exit 1
+fi
+if [ $# -eq 0 ]; then
+  sed -n '2,8p' "$0" | sed 's/^# \{0,1\}//'
+  exit 2
+fi
+export TEMPORAL_DEMO_ROOT="$here"
+exec java -cp "$libraries/*" "$@"

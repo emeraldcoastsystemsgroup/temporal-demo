@@ -20,17 +20,16 @@
  */
 package training;
 
+import blocks.HumanTask;
+import blocks.Numbers;
+import blocks.Policy;
 import io.temporal.activity.ActivityOptions;
-import io.temporal.common.RetryOptions;
 import io.temporal.failure.ApplicationFailure;
 import io.temporal.workflow.Async;
 import io.temporal.workflow.CancellationScope;
 import io.temporal.workflow.CompletablePromise;
 import io.temporal.workflow.Workflow;
 import io.temporal.workflow.WorkflowLock;
-import java.math.BigDecimal;
-import java.math.MathContext;
-import java.math.RoundingMode;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -43,18 +42,18 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
-import training.Shapes.Difference;
-import training.Shapes.Plan;
-import training.Shapes.RollBack;
-import training.Shapes.Section;
-import training.Shapes.Segment;
-import training.Shapes.Trained;
-import training.Shapes.TrainingRequest;
-import training.Shapes.TrainingResult;
-import training.Shapes.Usual;
+import training.Shared.Difference;
+import training.Shared.Plan;
+import training.Shared.RollBack;
+import training.Shared.Section;
+import training.Shared.Segment;
+import training.Shared.Trained;
+import training.Shared.TrainingRequest;
+import training.Shared.TrainingResult;
+import training.Shared.Usual;
 
 /** One training run. Temporal makes an object of this class for every run, and its fields are what the run holds. */
-public final class TrainingWorkflowImpl implements TrainingWorkflow {
+public final class TrainingWorkflowImpl extends HumanTask implements TrainingWorkflow {
   /** The largest part of the data a run may leave out by itself. Past it the run asks a person. */
   private static final double MOST_LEFT_OUT = 0.25;
 
@@ -85,13 +84,14 @@ public final class TrainingWorkflowImpl implements TrainingWorkflow {
   private int changes;
   private final WorkflowLock moving = Workflow.newWorkflowLock();
   private int moves;
-  private Map<String, Object> question;
-  private String choice;
 
   @Override
-  public TrainingResult run(TrainingRequest request, String pythonQueue) {
+  public TrainingResult run(TrainingRequest request) {
     this.request = request;
-    this.pythonQueue = pythonQueue == null ? "training" : pythonQueue;
+    // No step of a training run is written in Java: they are asked for on the Python workers' task queue, unless
+    // the run's memo names another one.
+    String named = Policy.stepsQueue();
+    this.pythonQueue = named == null ? Shared.PYTHON_TASK_QUEUE : named;
     this.trainers = request.stepsQueue == null ? this.pythonQueue : request.stepsQueue;
     for (Section section : request.leaveOut) {
       leftOut.addAll(rowsOf(section));
@@ -108,7 +108,7 @@ public final class TrainingWorkflowImpl implements TrainingWorkflow {
         trainSegment();
       }
       int seen = changes;
-      Steps steps = python(trainers, 60, "Measure with the rows held back");
+      Activities steps = python(trainers, 60, "Measure with the rows held back");
       double loss = steps.measure(request, checkpoints.get(kept));
       // A person who named rows or a version while the adapter was measured takes the run back: it is not finished
       // yet. One who is being answered right now is waited for.
@@ -175,22 +175,6 @@ public final class TrainingWorkflowImpl implements TrainingWorkflow {
   }
 
   @Override
-  public String decide(String answer) {
-    choice = answer;
-    return "recorded: " + answer;
-  }
-
-  @Override
-  public void mayDecide(String answer) {
-    if (question == null) {
-      throw new IllegalStateException("nothing is waiting for a decision");
-    }
-    if (!CHOICES.contains(answer)) {
-      throw new IllegalArgumentException("'" + answer + "' is not one of " + String.join(", ", CHOICES));
-    }
-  }
-
-  @Override
   public Map<String, Object> progress() {
     Map<String, Object> now = new LinkedHashMap<>();
     now.put("step", kept);
@@ -224,11 +208,6 @@ public final class TrainingWorkflowImpl implements TrainingWorkflow {
     return "step " + kept + " of " + plan.steps.size() + ", on version " + version + " of the data" + out;
   }
 
-  @Override
-  public Map<String, Object> awaiting() {
-    return question;
-  }
-
   /** Train the steps up to the next checkpoint once: keep them, or leave out the bad section they ran into. */
   private void trainSegment() {
     int first = kept;
@@ -250,7 +229,7 @@ public final class TrainingWorkflowImpl implements TrainingWorkflow {
     segment.usual = usualAt(first);
     segment.leftOut = new ArrayList<>(skipped);
     double seconds = request.stepSeconds * segment.steps.size() + 30;
-    Steps steps = python(trainers, seconds, "Loop: train steps " + (first + 1) + " to " + last);
+    Activities steps = python(trainers, seconds, "Loop: train steps " + (first + 1) + " to " + last);
     CompletablePromise<Trained> training = Workflow.newPromise();
     CancellationScope scope =
         Workflow.newCancellationScope(() -> training.completeFrom(Async.function(steps::trainSteps, segment)));
@@ -271,7 +250,7 @@ public final class TrainingWorkflowImpl implements TrainingWorkflow {
 
     // A step ran into rows that are far off. It did not learn from them, and nothing of the segment was saved,
     // so the run is already back at its checkpoint.
-    String size = trained.spikeLoss == null ? "is not a number" : "is " + threeDigits(trained.spikeLoss);
+    String size = trained.spikeLoss == null ? "is not a number" : "is " + Numbers.significant(trained.spikeLoss, 3);
     String found = "the loss of a row " + size + " at step " + trained.spikeStep;
     if (trained.bad.isEmpty()) {
       throw ApplicationFailure.newNonRetryableFailure(found + ", and no row explains it; " + lastGood(), STOPPED);
@@ -352,15 +331,7 @@ public final class TrainingWorkflowImpl implements TrainingWorkflow {
 
   /** Wait for a person when the run cannot decide by itself; stop the run when they say so, or after a day. */
   private void askToGoOn(String text) {
-    Map<String, Object> asked = new LinkedHashMap<>();
-    asked.put("question", text);
-    asked.put("options", CHOICES);
-    asked.put("timeout_seconds", ANSWER_WITHIN.getSeconds());
-    question = asked;
-    choice = null;
-    boolean answered = Workflow.await(ANSWER_WITHIN, () -> choice != null);
-    question = null;
-    if (!answered || "stop".equals(choice)) {
+    if (human.ask(text, CHOICES, ANSWER_WITHIN, "stop").equals("stop")) {
       String why = "stopped by a person, or nobody answered; " + lastGood();
       throw ApplicationFailure.newNonRetryableFailure(why, STOPPED);
     }
@@ -381,7 +352,7 @@ public final class TrainingWorkflowImpl implements TrainingWorkflow {
       losses[index] = recent.get(index).loss;
       spreads[index] = recent.get(index).spread;
     }
-    return new Usual(total(losses) / recent.size(), total(spreads) / recent.size());
+    return new Usual(Numbers.total(losses) / recent.size(), Numbers.total(spreads) / recent.size());
   }
 
   /**
@@ -392,28 +363,17 @@ public final class TrainingWorkflowImpl implements TrainingWorkflow {
    * @param summary The step's label in the history.
    * @return The steps, to call one of.
    */
-  private Steps python(String queue, double seconds, String summary) {
-    RetryOptions retries =
-        RetryOptions.newBuilder()
-            .setInitialInterval(Duration.ofSeconds(1))
-            .setBackoffCoefficient(2)
-            .setMaximumInterval(Duration.ofSeconds(10))
-            .build();
+  private Activities python(String queue, double seconds, String summary) {
     ActivityOptions options =
         ActivityOptions.newBuilder()
             .setTaskQueue(queue)
-            .setStartToCloseTimeout(seconds(seconds + 10))
+            .setStartToCloseTimeout(Policy.seconds(seconds + 10))
             // A step of a large model may be silent for the time of several steps.
-            .setHeartbeatTimeout(seconds(Math.max(3, 5 * request.stepSeconds)))
-            .setRetryOptions(retries)
+            .setHeartbeatTimeout(Policy.seconds(Math.max(3, 5 * request.stepSeconds)))
+            .setRetryOptions(Policy.STEP_RETRY)
             .setSummary(summary)
             .build();
-    return Workflow.newActivityStub(Steps.class, options);
-  }
-
-  /** Turn seconds, with their fraction, into a length of time. */
-  private static Duration seconds(double seconds) {
-    return Duration.ofMillis(Math.round(seconds * 1000));
+    return Workflow.newActivityStub(Activities.class, options);
   }
 
   /** List the numbers of a section's rows. */
@@ -423,47 +383,5 @@ public final class TrainingWorkflowImpl implements TrainingWorkflow {
       numbers.add(row);
     }
     return numbers;
-  }
-
-  /**
-   * Add numbers as Python's `sum` adds them, so that an average comes out the same in both languages to the last bit.
-   *
-   * <p>Since Python 3.12 `sum` keeps what each addition rounds away and adds it at the end. A plain loop does not,
-   * and for about one list of three numbers in five its last bit is another.
-   *
-   * @param numbers The numbers.
-   * @return Their sum.
-   */
-  static double total(double[] numbers) {
-    double sum = 0;
-    double lost = 0;
-    for (double one : numbers) {
-      double next = sum + one;
-      lost += Math.abs(sum) >= Math.abs(one) ? sum - next + one : one - next + sum;
-      sum = next;
-    }
-    return lost != 0 && !Double.isNaN(lost) && !Double.isInfinite(lost) ? sum + lost : sum;
-  }
-
-  /**
-   * Write a number with three digits that count, as Python's `:.3g` writes it: 40.5, 5.89, 1.23e+03.
-   *
-   * @param value The number.
-   * @return Its text.
-   */
-  static String threeDigits(double value) {
-    if (Double.isNaN(value) || Double.isInfinite(value)) {
-      return Double.isNaN(value) ? "nan" : value > 0 ? "inf" : "-inf";
-    }
-    if (value == 0) {
-      return "0";
-    }
-    BigDecimal rounded = new BigDecimal(value).round(new MathContext(3, RoundingMode.HALF_EVEN));
-    int exponent = rounded.precision() - rounded.scale() - 1;
-    if (exponent >= -4 && exponent < 3) {
-      return rounded.stripTrailingZeros().toPlainString();
-    }
-    String digits = rounded.movePointLeft(exponent).stripTrailingZeros().toPlainString();
-    return digits + (exponent < 0 ? "e-" : "e+") + (Math.abs(exponent) < 10 ? "0" : "") + Math.abs(exponent);
   }
 }

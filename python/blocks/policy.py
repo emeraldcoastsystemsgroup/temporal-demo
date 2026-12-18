@@ -13,6 +13,7 @@ from __future__ import annotations
 from datetime import timedelta
 from typing import Any
 
+from temporalio import workflow
 from temporalio.common import RetryPolicy
 
 STEP_RETRY = RetryPolicy(
@@ -27,6 +28,14 @@ Written in code, enforced by the Temporal Service: no worker runs a retry loop.
 
 HEARTBEAT_TIMEOUT = timedelta(seconds=3)
 """A step that stops heartbeating this long is treated as lost (its worker died) and is retried elsewhere."""
+
+STEPS_QUEUE = "steps_queue"
+"""The name under which a run's memo may say which task queue its steps are asked for on.
+
+A run without it asks on its own task queue, where the worker of its own language has the steps. A test, or a person
+who wants the workflow of one language with the steps of another, starts the run with this in its memo: the workers of
+another language poll another task queue (``docs/LANGUAGES.md``). ``java/blocks/Policy.java`` reads the same name.
+"""
 
 
 def step_options(seconds: float, summary: str | None = None) -> dict[str, Any]:
@@ -48,6 +57,8 @@ def step_options(seconds: float, summary: str | None = None) -> dict[str, Any]:
     }
     if summary:
         options["summary"] = summary
+    if workflow.in_workflow() and (elsewhere := workflow.memo_value(STEPS_QUEUE, default=None, type_hint=str)):
+        options["task_queue"] = elsewhere
     return options
 
 

@@ -11,6 +11,7 @@
  */
 package training;
 
+import blocks.Runner;
 import com.fasterxml.jackson.annotation.JsonAnyGetter;
 import com.fasterxml.jackson.annotation.JsonAnySetter;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
@@ -21,8 +22,14 @@ import java.util.List;
 import java.util.Map;
 
 /** The shapes of the data. A class that Python sends has a constructor without arguments, for Jackson. */
-public final class Shapes {
-  private Shapes() {}
+public final class Shared {
+  /** The task queue of the Python workers, which have the steps: the trainers, and the comparison of two versions. */
+  public static final String PYTHON_TASK_QUEUE = "training";
+
+  /** The task queue a run is started on for the workflow in Java, and Java workers poll. */
+  public static final String TASK_QUEUE = PYTHON_TASK_QUEUE + Runner.LANGUAGE;
+
+  private Shared() {}
 
   /** Some rows that follow each other in the data. Python may send a `Fault`, which has one field more. */
   @JsonIgnoreProperties(ignoreUnknown = true)

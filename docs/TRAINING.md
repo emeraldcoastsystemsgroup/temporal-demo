@@ -302,10 +302,10 @@ TypeScript, .NET, PHP and Ruby ([Temporal's SDKs](https://docs.temporal.io/encyc
 among them. Code in C++ is reached from a step, as the graphics card's libraries are reached here from a Python step.
 
 The workflow is here three times: in Python (`python/training/workflows.py`), in TypeScript
-(`typescript/training/src/workflows.ts`) and in Java (`java/training/src/main/java/training/TrainingWorkflowImpl.java`).
-The two others call the Python steps by their names, and answer the updates and queries of the Python workflow under
-the same names. A run is started by the name `TrainingWorkflow` every time. The task queue it is started on decides
-which language runs it.
+(`typescript/training/src/workflows.ts`) and in Java (`java/training/TrainingWorkflowImpl.java`). The two others call
+the Python steps by their names, and answer the updates and queries of the Python workflow under the same names. A run
+is started by the name `TrainingWorkflow` every time. The task queue it is started on decides which language runs it.
+The Java is part of the demo's Java, which holds more than this workflow: [One demo, two languages](LANGUAGES.md).
 
 ```bash
 python -m training.worker                              # terminal 1, in the project's folder: the steps
@@ -314,8 +314,8 @@ cd typescript/training && npm install && npm run build
 npm run worker                                         # terminal 2: the workflow in TypeScript, on the queue training-ts
 python -m training.start --spoiled 100 --typescript    # terminal 3, in the project's folder
 
-cd java/training && gradle installDist                 # needs Gradle, and a JDK newer than 8
-build/install/training-workflow/bin/training-workflow  # terminal 2: the workflow in Java, on the queue training-java
+./bin/java build                                       # in the project's folder; needs a JDK, 11 or newer
+./bin/java training.Worker                             # terminal 2: the workflow in Java, on the queue training-java
 python -m training.start --spoiled 100 --java          # terminal 3, in the project's folder
 ```
 
@@ -425,8 +425,7 @@ graphics card. `tests/test_training_gpu.py` has five with the real trainer, abou
 is no graphics card, or a library, the model or the rows are missing, they are skipped and say which.
 `tests/test_training_languages.py` has seven that compare the workflow in another language with the one in Python,
 and runs each for TypeScript and for Java. A language needs its runtime and its built worker (`npm install` and
-`npm run build` in `typescript/training`; `gradle installDist` in `java/training`), and its tests are skipped without
-them.
+`npm run build` in `typescript/training`; `./bin/java build`), and its tests are skipped without them.
 
 ```bash
 .venv/bin/pytest tests/test_training.py

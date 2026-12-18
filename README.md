@@ -234,13 +234,15 @@ The pages listen on 127.0.0.1 only. They answer only at `localhost` or `127.0.0.
 | [The agent chat](docs/AGENT.md) | The two views, the hooks, the sandbox, the harnesses and the models |
 | [Performance](docs/PERFORMANCE.md) | Where the time goes, comparing models, choosing the default |
 | [A training run that can go back](docs/TRAINING.md) | A LoRA on a small language model, trained from a Delta Lake table with checkpoints: what the table keeps, what the run adds, the page, and what was measured |
+| [One demo, two languages](docs/LANGUAGES.md) | The workflows and steps in Python and in Java: how to run either, what is written so far, how the two are kept the same, and where the SDKs differ |
 | [Working on the code](docs/DEVELOPMENT.md) | Every folder, the reusable pieces, the commands, the conventions and the checks |
 | [When something looks wrong](docs/TROUBLESHOOTING.md) | What you see, why, and what to do |
 | [What has been checked](docs/VALIDATION.md) | Every check, the machine it ran on, and its result |
 
 Where to start reading the code: [`python/tour/workflows.py`](python/tour/workflows.py) is the order,
 [`python/blocks/`](python/blocks) holds the pieces every workflow shares, and
-[`tests/test_histories.py`](tests/test_histories.py) replays recorded histories against the code as it is.
+[`tests/test_histories.py`](tests/test_histories.py) replays recorded histories against the code as it is. The same
+order in Java is [`java/tour/OrderWorkflowImpl.java`](java/tour/OrderWorkflowImpl.java).
 
 ## Licence
 

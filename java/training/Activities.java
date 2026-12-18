@@ -9,15 +9,15 @@ package training;
 
 import io.temporal.activity.ActivityInterface;
 import io.temporal.activity.ActivityMethod;
-import training.Shapes.Difference;
-import training.Shapes.Plan;
-import training.Shapes.Segment;
-import training.Shapes.Trained;
-import training.Shapes.TrainingRequest;
+import training.Shared.Difference;
+import training.Shared.Plan;
+import training.Shared.Segment;
+import training.Shared.Trained;
+import training.Shared.TrainingRequest;
 
 /** The Python activities, each under the name its function has in Python. No class in Java implements this. */
 @ActivityInterface
-public interface Steps {
+public interface Activities {
   /**
    * Fix the version of the data and the rows of every step.
    *

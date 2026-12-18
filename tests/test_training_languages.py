@@ -1,12 +1,12 @@
 """The training workflow written in other languages, against the one in Python: the same steps, and the same adapter.
 
-``typescript/training/src/workflows.ts`` holds the workflow in TypeScript, and ``java/training/src/main/java/training``
-holds it in Java. Every workflow calls the Python steps, so a run of one and a run of another must end on a checkpoint
-of the same name, which is a hash of its contents.
+``typescript/training/src/workflows.ts`` holds the workflow in TypeScript, and ``java/training`` holds it in Java.
+Every workflow calls the Python steps, so a run of one and a run of another must end on a checkpoint of the same name,
+which is a hash of its contents.
 
 Each test runs once for each language. A language needs its runtime and its built worker: Node.js, with
-``npm install`` and ``npm run build`` in ``typescript/training``; Java, with ``gradle installDist`` in
-``java/training``. Where either is missing, the tests of that language are skipped and say so.
+``npm install`` and ``npm run build`` in ``typescript/training``; Java, with ``./bin/java build``. Where either is
+missing, the tests of that language are skipped and say so.
 
 Author: Roger Murphy <roger.murphy@emeraldcoastsystemsgroup.com>
 Version: 1.0.0
@@ -20,7 +20,7 @@ import os
 import shutil
 import uuid
 from collections.abc import AsyncIterator
-from dataclasses import dataclass
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
@@ -35,74 +35,25 @@ from training.shared import Fault, Section, Segment, Trained, TrainingRequest, T
 from training.workflows import TrainingWorkflow
 
 from .chats import until
+from .languages import java_missing, java_worker, own_server, steps_on
 from .test_training import OFF, SPOILED, Gate, checkpoint_folder, finished, run_of, training_worker  # noqa: F401
 
 TYPESCRIPT = Path(__file__).parent.parent / "typescript" / "training"
-JAVA = Path(__file__).parent.parent / "java" / "training"
-"""The folders that hold the workflow in the other languages."""
+"""The folder that holds the workflow in TypeScript."""
 
 
-@dataclass(frozen=True)
-class Language:
-    """One language the workflow is written in, besides Python.
+@asynccontextmanager
+async def typescript_worker(env: WorkflowEnvironment) -> AsyncIterator[str]:
+    """Run the worker of the workflow in TypeScript until the block ends; yields its task queue.
 
-    Attributes:
-        name: What the language is called.
-        program: The program that runs its worker.
-        built: A file that is there once the worker is built.
-        arguments: What the program is given to run the worker.
-        queue: The variable of the environment that names the worker's task queue.
-        needs: What to do where the program or the built worker is missing.
+    Args:
+        env: The test's Temporal Service.
     """
-
-    name: str
-    program: str
-    built: Path
-    arguments: tuple[str, ...]
-    queue: str
-    needs: str
-
-    @property
-    def missing(self) -> bool:
-        """Whether its worker cannot be run here."""
-        return shutil.which(self.program) is None or not self.built.exists()
-
-
-JAVA_BUILT = JAVA / "build" / "install" / "training-workflow" / "lib"
-"""Where ``gradle installDist`` puts the worker in Java and the libraries it needs."""
-
-LANGUAGES = [
-    Language(
-        "typescript",
-        "node",
-        TYPESCRIPT / "lib" / "worker.js",
-        (str(TYPESCRIPT / "lib" / "worker.js"),),
-        "TRAINING_TS_QUEUE",
-        "needs Node.js, and `npm install` and `npm run build` in typescript/training",
-    ),
-    Language(
-        "java",
-        "java",
-        JAVA_BUILT / "training-workflow-1.0.0.jar",
-        ("-cp", str(JAVA_BUILT / "*"), "training.TrainingWorker"),
-        "TRAINING_JAVA_QUEUE",
-        "needs Java, and `gradle installDist` in java/training",
-    ),
-]
-"""The languages, each with the way its worker is started."""
-
-
-@pytest.fixture(scope="module", params=LANGUAGES, ids=lambda language: language.name)
-async def other(request: pytest.FixtureRequest, env: WorkflowEnvironment) -> AsyncIterator[str]:
-    """Run the worker of the workflow in one other language for the tests of this file; yields its task queue."""
-    language: Language = request.param
-    if language.missing:
-        pytest.skip(language.needs)
-    queue = f"training-{language.name}-test-{uuid.uuid4().hex[:8]}"
-    settings = {"TEMPORAL_ADDRESS": env.client.service_client.config.target_host, language.queue: queue}
+    queue = f"training-typescript-test-{uuid.uuid4().hex[:8]}"
+    settings = {"TEMPORAL_ADDRESS": env.client.service_client.config.target_host, "TRAINING_TS_QUEUE": queue}
     process = await asyncio.create_subprocess_exec(
-        shutil.which(language.program) or language.program,
-        *language.arguments,
+        shutil.which("node") or "node",
+        str(TYPESCRIPT / "lib" / "worker.js"),
         env={**os.environ, **settings},
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.STDOUT,
@@ -122,6 +73,39 @@ async def other(request: pytest.FixtureRequest, env: WorkflowEnvironment) -> Asy
         rest.cancel()
 
 
+def typescript_missing() -> str:
+    """Say what the worker in TypeScript needs that this computer does not have.
+
+    Returns:
+        What to do about it, or nothing when the worker can run here.
+    """
+    if shutil.which("node") is None or not (TYPESCRIPT / "lib" / "worker.js").exists():
+        return "needs Node.js, and `npm install` and `npm run build` in typescript/training"
+    return ""
+
+
+@pytest.fixture(scope="module")
+async def env() -> AsyncIterator[WorkflowEnvironment]:
+    """A test server for this file alone, in place of the session's (see ``own_server``)."""
+    async with own_server() as environment:
+        yield environment
+
+
+@pytest.fixture(scope="module", params=["typescript", "java"])
+async def other(request: pytest.FixtureRequest, env: WorkflowEnvironment) -> AsyncIterator[str]:
+    """Run the worker of the workflow in one other language for the tests of this file; yields its task queue."""
+    if request.param == "typescript":
+        if missing := typescript_missing():
+            pytest.skip(missing)
+        async with typescript_worker(env) as queue:
+            yield queue
+    else:
+        if missing := java_missing():
+            pytest.skip(missing)
+        async with java_worker(env, "training.Worker") as queue:
+            yield queue
+
+
 async def start(
     env: WorkflowEnvironment, other: str, steps: str, request: TrainingRequest
 ) -> WorkflowHandle[Any, TrainingResult]:
@@ -137,7 +121,12 @@ async def start(
         The workflow's handle.
     """
     return await env.client.start_workflow(
-        "TrainingWorkflow", args=[request, steps], id=request.run_id, task_queue=other, result_type=TrainingResult
+        "TrainingWorkflow",
+        request,
+        id=request.run_id,
+        task_queue=other,
+        memo=steps_on(steps),
+        result_type=TrainingResult,
     )
 
 
@@ -204,7 +193,12 @@ async def test_a_field_the_other_language_does_not_know_reaches_the_steps_as_it_
         request = run_of()
         newer = {**dataclasses.asdict(request), "added_later": {"by": "a newer Python side"}}
         result: TrainingResult = await env.client.execute_workflow(
-            "TrainingWorkflow", args=[newer, queue], id=request.run_id, task_queue=other, result_type=TrainingResult
+            "TrainingWorkflow",
+            newer,
+            id=request.run_id,
+            task_queue=other,
+            memo=steps_on(queue),
+            result_type=TrainingResult,
         )
     # The last step of the run still gets the field, though the workflow kept the request for sixty steps.
     assert result.steps == 60 and arrived[-1] == newer

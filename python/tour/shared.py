@@ -10,13 +10,14 @@ Version: 1.0.0
 
 from __future__ import annotations
 
-import fcntl
 from dataclasses import dataclass
 from pathlib import Path
 
 from temporalio.client import Client
 from temporalio.converter import DataConverter
 from temporalio.envconfig import ClientConfig
+
+from blocks import store
 
 TASK_QUEUE = "orders"
 """The task queue orders are started on and workers poll. Created by the service on first use."""
@@ -82,19 +83,14 @@ async def connect(data_converter: DataConverter | None = None) -> Client:
 
 
 def next_order_id() -> str:
-    """Take the next order id from the counter file, safely across processes.
+    """Take the next order id from the counter file, safely across processes and across languages.
 
     The workflow id is the business key, so two starters must never hand out the same number.
     """
-    STATE_DIR.mkdir(exist_ok=True)
-    with open(ORDER_COUNTER, "a+", encoding="utf-8") as counter:
-        fcntl.flock(counter, fcntl.LOCK_EX)
-        counter.seek(0)
-        text = counter.read().strip()
+    with store.locked(ORDER_COUNTER):
+        text = ORDER_COUNTER.read_text(encoding="utf-8").strip() if ORDER_COUNTER.exists() else ""
         number = int(text) if text else 1001
-        counter.seek(0)
-        counter.truncate()
-        counter.write(str(number + 1))
+        ORDER_COUNTER.write_text(str(number + 1), encoding="utf-8")
     return f"order-{number}"
 
 

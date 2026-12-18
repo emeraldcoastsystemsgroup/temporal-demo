@@ -57,7 +57,7 @@ JUNK_ROWS, SWAPPED_ROWS = 12, 24
 OTHER_TASK_QUEUES = {"typescript": "training-ts", "java": "training-java"}
 """The task queue of the worker that runs the workflow written in another language, by the language.
 
-The workers are ``typescript/training/src/worker.ts`` and ``java/training/src/main/java/training/TrainingWorker.java``.
+The workers are ``typescript/training/src/worker.ts`` and ``java/training/Worker.java``.
 """
 
 

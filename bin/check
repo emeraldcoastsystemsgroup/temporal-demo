@@ -11,7 +11,13 @@ cd "$here"
 .venv/bin/ruff format --check .
 .venv/bin/mypy
 .venv/bin/python -m pip check
-bash -n bin/demo bin/setup bin/check bin/cluster bin/k3s .githooks/pre-push
+bash -n bin/demo bin/setup bin/check bin/cluster bin/k3s bin/java .githooks/pre-push
+# The Java is built first, so the tests run what java/ holds now. Without a JDK the tests that need it are skipped.
+if ./bin/java can-build; then
+  ./bin/java build
+else
+  echo 'No JDK here: the Java is not built, and the tests that need it are skipped and say so.' >&2
+fi
 .venv/bin/pytest "$@"
 if command -v npx >/dev/null; then
   npx --yes prettier@3.6.2 --check 'demo/static/**/*.{js,css}' 'python/n8n/*.cjs' 'python/agent/cline/*.mjs' 'python/agent/opencode/plugins/*.ts' 'tests/engine/*.cjs' 'typescript/training/src/*.ts'

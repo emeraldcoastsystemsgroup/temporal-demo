@@ -71,6 +71,7 @@ With a local model (Qwen3.6 35B, served by vLLM) for the chat:
 | The same, with the training workflow in TypeScript built | 1,109 | 5 | 0 |
 | The same, with the workflow in Java built as well | 1,120 | 5 | 0 |
 | The same, with the Python packages moved into `python/` | 1,123 | 5 | 0 |
+| The same, with the building blocks, the order process and the training workflow in Java, each tested in every pairing of the two languages | 1,179 | 5 | 0 |
 
 On the clean machine the skipped tests are those of the Codex, Cline and Antigravity harnesses: separate programs that
 setup does not install. The five skipped on 18 December are the tests of the trainer of a language model, which the

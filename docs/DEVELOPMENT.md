@@ -4,9 +4,10 @@
 
 ## What is in the repository
 
-`python/` holds the Python packages with the Temporal work. `java/` and `typescript/` hold the same work in those
-languages; so far that is the training workflow. The pages (`demo/`), the stand-in services (`services/`), the tools
-and the tests are at the top. The project's Python environment has `python/` on its path, so imports and commands have
+`python/` holds the Python packages with the Temporal work. `java/` holds the same workflows and steps in Java, one
+folder for each feature under the same name, and `typescript/` holds the training workflow in TypeScript.
+[One demo, two languages](LANGUAGES.md) lists what is written in Java so far and how the two are kept the
+same. The pages (`demo/`), the stand-in services (`services/`), the tools and the tests are at the top. The project's Python environment has `python/` on its path, so imports and commands have
 no prefix: `from tour.shared import connect`, `python -m tour.worker`.
 
 | Folder | What it is |
@@ -30,12 +31,15 @@ no prefix: `from tour.shared import connect`, `python -m tour.worker`.
 | `python/reports/` | A report on a schedule (`schedule.py` creates and deletes it) |
 | `python/batch/` | Hundreds of statements, one child process each, with a limit on how many run at once; one that fails is counted and the rest go on |
 | `python/training/` | A LoRA trained in segments, with a checkpoint after each. The workflow leaves bad sections out and goes back to the checkpoint before their first use (`workflows.py`); the steps are the same for every trainer (`activities.py`, `trainer.py`); the data is a Delta Lake table (`data.py`). Two trainers: a language model on a graphics card (`gpu.py`, rows from `dolly.py`) and a small one in plain Python for the tests (`small.py`, `lora.py`, `checkpoints.py`) |
-| `typescript/training/`, `java/training/` | The training workflow again, in TypeScript and in Java, calling the same steps |
+| `java/blocks/` | The building blocks in Java, one class for each Python module a Java feature needs: step settings (`Policy`), cancelling (`Cancel`), a person's decision (`Human`, `HumanTask`, `AsksAPerson`), messages (`Inbox`, `TakesMessages`), undo steps (`Undo`), heartbeats (`Work`), the locked JSON store (`Store`), numbers written as Python writes them (`Numbers`), the settings and the connection (`Settings`, `Connect`), the worker runner (`Runner`, `Args`) and the listing the contract check reads (`Contract`) |
+| `java/tour/`, `java/training/` | The order process and the training workflow in Java. A Java worker polls the Python task queue's name with `-java` after it |
+| `java/build.gradle`, `java/gradlew`, `bin/java` | One Gradle project for all the Java, built for Java 8 with warnings as errors. `./bin/java build` builds it with the Gradle wrapper; `./bin/java <class> ...` runs a class with the built libraries |
+| `typescript/training/` | The training workflow again in TypeScript, calling the same steps |
 | `demo/` | The web server (`app.py`, `chat_api.py`, `codec_api.py`, `systems_api.py`, `products_api.py`), the systems as the pages use them (`company.py`), the Live code page (`live_api.py`, `live.py`, `live_chart.py`, `stories.py`, `source.py`), the reset before a presentation (`stage.py`), the demonstrations (`scenarios/`), the worker manager (`workers.py`), the process view's data (`observe.py`, `timeline.py`), the Performance page (`performance_api.py`, `performance.py`), what the Training page shows of a run and its table (`training_api.py`) and the pages (`static/`) |
-| `tools/` | `bootstrap.py` is what `bin/setup` runs: it checks the computer, makes `.venv`, installs the pinned libraries, the Temporal CLI and the chat's harness; `smoke.py` is `./bin/demo test`: it runs real demonstrations through the pages and fails when one fails; `record_histories.py` records the histories that later versions must replay; `make_env.py` builds `.env` from keys you have; `headers.py` keeps the author and the version in every file's header; `same_question.py` shows that a model does not always answer the same; `check_judge.py` tests the comparison of two answers on pairs sorted by hand |
+| `tools/` | `bootstrap.py` is what `bin/setup` runs: it checks the computer, makes `.venv`, installs the pinned libraries, the Temporal CLI and the chat's harness; `smoke.py` is `./bin/demo test`: it runs real demonstrations through the pages and fails when one fails; `record_histories.py` records the histories that later versions must replay; `make_env.py` builds `.env` from keys you have; `headers.py` keeps the author and the version in every file's header; `languages.py` compares what the Java offers with what the Python offers, name by name, and writes the table in `docs/LANGUAGES.md`; `same_question.py` shows that a model does not always answer the same; `check_judge.py` tests the comparison of two answers on pairs sorted by hand |
 | `tests/` | Workflow, activity and page-logic tests on the SDK's time-skipping test server, with the real microservices over HTTP, the real agent harness and a scripted model server, and the n8n wrapper around a small engine in Node.js; they never touch the cluster, Kubernetes or a real model. `tests/histories/` holds the recorded histories that every version must replay. The harness's tests are skipped, with the reason, where the harness or a sandbox is missing |
 | `bin/demo` | Starts everything and opens the pages |
-| `bin/setup`, `bin/check` | `bin/setup` prepares the checkout (`tools/bootstrap.py`); `bin/check` runs the whole local gate: lint, formatting, strict types and every test, without Docker |
+| `bin/setup`, `bin/check` | `bin/setup` prepares the checkout (`tools/bootstrap.py`); `bin/check` runs the whole local gate: lint, formatting, strict types, the Java build where a JDK is found, and every test, without Docker |
 | `.githooks/` | `pre-push` runs `bin/check` before a push. Turn it on once per clone: `git config core.hooksPath .githooks` |
 | `cluster/`, `bin/cluster` | The Temporal Service in Docker Compose, and the script that starts, stops, inspects or wipes it |
 | `docs/TOUR.md` | A one-hour guided tour on the command line, step by step, with what you should see |
@@ -112,6 +116,11 @@ python -m training.start --real --junk 300      # a LoRA on a language model; 12
 python -m training.start --spoiled 100 --typescript   # the workflow in TypeScript; needs `npm run worker` in typescript/training
 python -m training.start --spoiled 100 --java         # the workflow in Java; needs its worker, see docs/TRAINING.md
 
+./bin/java build                                      # the Java, once and after a change; needs a JDK, 11 or newer
+./bin/java tour.Worker                                # the order process in Java, on the task queue orders-java
+./bin/java tour.Start --amount 250                    # an order that the Java worker carries out
+python -m tools.languages                             # does the Java offer what the Python offers?
+
 bin/temporal workflow show -w <payroll id> --codec-endpoint http://localhost:8400/codec   # read an encrypted process
 ```
 
@@ -138,6 +147,8 @@ ruff check . && ruff format --check .      # lint, docstrings and formatting
 mypy                                        # strict type checking of every package
 pytest                                      # about five minutes, on the SDK's test server
 python -m tools.record_histories            # record tests/histories/*-<version>.json again from the code as it is
+./bin/java build                            # the Java, with every warning an error
+python -m tools.languages                   # the Java against the Python: workflows, steps, signals, fields
 npx prettier@3.6.2 --check "demo/static/**/*.{js,css}" "python/n8n/*.cjs" "python/agent/opencode/plugins/*.ts" "tests/engine/*.cjs"
 ```
 

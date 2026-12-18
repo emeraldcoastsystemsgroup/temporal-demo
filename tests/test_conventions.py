@@ -125,9 +125,9 @@ def test_a_header_is_added_corrected_and_then_left_alone():
 
 
 def test_files_written_by_others_name_their_source_and_not_this_author():
-    for name in headers.THIRD_PARTY:
+    for name, source in headers.THIRD_PARTY.items():
         text = (headers.ROOT / name).read_text()
-        assert "From temporalio/samples-server" in text, name
+        assert source in text, name
         assert headers.project()[0] not in text, name
 
 

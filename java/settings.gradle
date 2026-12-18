@@ -1,0 +1,5 @@
+// The name of the Gradle project that builds the demo's Java. It is the name of what is built.
+//
+// Author: Roger Murphy <roger.murphy@emeraldcoastsystemsgroup.com>
+// Version: 1.0.0
+rootProject.name = 'temporal-demo'

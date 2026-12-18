@@ -25,5 +25,5 @@ node_modules/
 typescript/training/lib/
 
 # The training workflow in Java: what Gradle builds from src/, and what it keeps for itself
-java/training/build/
-java/training/.gradle/
+java/build/
+java/.gradle/

@@ -1,0 +1,52 @@
+// The demo's workflows, steps and workers in Java. `gradle installDist` builds them into build/install/temporal-demo/,
+// and `./bin/java tour.Worker` (in the repository's folder) runs one.
+//
+// The Java files lie in this folder by their package: blocks/Policy.java is the class blocks.Policy. They mirror the
+// Python packages of the same names in python/.
+//
+// Author: Roger Murphy <roger.murphy@emeraldcoastsystemsgroup.com>
+// Version: 1.0.0
+plugins {
+    id 'java'
+    id 'application'
+}
+
+group = 'temporal.demo'
+version = '1.0.0'
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    implementation 'io.temporal:temporal-sdk:1.42.0'
+    // Reads TEMPORAL_ADDRESS, TEMPORAL_NAMESPACE, TEMPORAL_API_KEY and a temporal.toml profile, as the Python SDK does.
+    implementation 'io.temporal:temporal-envconfig:1.42.0'
+    // The SDK logs through SLF4J. This sends its lines to the console.
+    runtimeOnly 'org.slf4j:slf4j-simple:2.0.17'
+}
+
+// This folder is the source root, so a file's folder is its package and nothing lies five folders deep.
+sourceSets {
+    main {
+        java {
+            srcDirs = ['.']
+            exclude 'build/**', '.gradle/**'
+        }
+        resources {
+            srcDirs = []
+        }
+    }
+}
+
+// Built for Java 8, as the SDK is: a newer JDK compiles it, and any Java from 8 on runs the workers.
+tasks.withType(JavaCompile).configureEach {
+    options.release = 8
+    options.encoding = 'UTF-8'
+    // Every warning stops the build, so none is left to pile up.
+    options.compilerArgs << '-Xlint:all,-options,-processing' << '-Werror'
+}
+
+application {
+    mainClass = 'blocks.Runner'
+}

@@ -29,6 +29,7 @@ import {
   isCancellation,
   proxyActivities,
   setHandler,
+  workflowInfo,
 } from "@temporalio/workflow";
 import { threeDigits, total } from "./numbers";
 
@@ -182,11 +183,14 @@ function python(queue: string, request: TrainingRequest, seconds: number, summar
 /**
  * Train in segments with a checkpoint after each; leave bad rows out, and repeat only the steps built on them.
  *
+ * No step of a training run is written in TypeScript. They are asked for on the Python workers' task queue,
+ * `training`, unless the run's memo names another one under `steps_queue`, as it may in every language of this demo.
+ *
  * @param request The run: its data, its size, and how often it saves a checkpoint.
- * @param pythonQueue The task queue of the Python workers that have the small trainer and compare versions.
  * @returns The finished adapter's checkpoint, how good it is, and what was left out on the way.
  */
-export async function TrainingWorkflow(request: TrainingRequest, pythonQueue = "training"): Promise<TrainingResult> {
+export async function TrainingWorkflow(request: TrainingRequest): Promise<TrainingResult> {
+  const pythonQueue = (workflowInfo().memo?.steps_queue as string | undefined) ?? "training";
   const trainers = request.steps_queue ?? pythonQueue;
   let plan: Plan | undefined;
   let kept = 0;

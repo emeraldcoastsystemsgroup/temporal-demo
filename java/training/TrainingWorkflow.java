@@ -9,29 +9,33 @@
  */
 package training;
 
+import blocks.AsksAPerson;
 import io.temporal.workflow.QueryMethod;
 import io.temporal.workflow.UpdateMethod;
 import io.temporal.workflow.UpdateValidatorMethod;
 import io.temporal.workflow.WorkflowInterface;
 import io.temporal.workflow.WorkflowMethod;
 import java.util.Map;
-import training.Shapes.Section;
-import training.Shapes.TrainingRequest;
-import training.Shapes.TrainingResult;
+import training.Shared.Section;
+import training.Shared.TrainingRequest;
+import training.Shared.TrainingResult;
 
-/** A training run: one way to start it, three things a person may tell it, and four questions it answers. */
+/**
+ * A training run: one way to start it, three things a person may tell it, and four questions it answers.
+ *
+ * <p>The answer to its question, `decide`, and the question itself, `awaiting`, are those of every workflow that asks
+ * a person: `AsksAPerson` has them.
+ */
 @WorkflowInterface
-public interface TrainingWorkflow {
+public interface TrainingWorkflow extends AsksAPerson {
   /**
    * Train in segments with a checkpoint after each; leave bad rows out, and repeat only the steps built on them.
    *
    * @param request The run: its data, its size, and how often it saves a checkpoint.
-   * @param pythonQueue The task queue of the Python workers that have the small trainer and compare versions. A
-   *     caller that names none gets "training".
    * @return The finished adapter's checkpoint, how good it is, and what was left out on the way.
    */
   @WorkflowMethod(name = "TrainingWorkflow")
-  TrainingResult run(TrainingRequest request, String pythonQueue);
+  TrainingResult run(TrainingRequest request);
 
   /**
    * Leave a section out from here on, and take back every step that was built on it.
@@ -68,23 +72,6 @@ public interface TrainingWorkflow {
   void mayUseVersion(int newer);
 
   /**
-   * Answer the question the run has asked.
-   *
-   * @param answer One of the choices it gave.
-   * @return That the answer was recorded.
-   */
-  @UpdateMethod(name = "decide")
-  String decide(String answer);
-
-  /**
-   * Refuse an answer nobody asked for, and one that is not among the choices.
-   *
-   * @param answer The answer.
-   */
-  @UpdateValidatorMethod(updateName = "decide")
-  void mayDecide(String answer);
-
-  /**
    * Say how far the run is.
    *
    * @return The steps kept, the checkpoint after them, the version of the data, and what was left out.
@@ -107,12 +94,4 @@ public interface TrainingWorkflow {
    */
   @QueryMethod(name = "stage")
   String stage();
-
-  /**
-   * Say what the run is asking a person, if it is asking.
-   *
-   * @return The question with its choices, or null.
-   */
-  @QueryMethod(name = "awaiting")
-  Map<String, Object> awaiting();
 }
