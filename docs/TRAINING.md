@@ -297,45 +297,96 @@ workflow can be written in any language Temporal has an SDK for: its documentati
 TypeScript, .NET, PHP and Ruby ([Temporal's SDKs](https://docs.temporal.io/encyclopedia/temporal-sdks)). C++ is not
 among them. Code in C++ is reached from a step, as the graphics card's libraries are reached here from a Python step.
 
-`training/typescript/src/workflows.ts` is the same workflow in TypeScript. It calls the Python steps by their names,
-and it answers the updates and queries of the Python workflow under the same names.
+The workflow is here three times: in Python (`training/workflows.py`), in TypeScript
+(`training/typescript/src/workflows.ts`) and in Java (`training/java/src/main/java/training/TrainingWorkflowImpl.java`).
+The two others call the Python steps by their names, and answer the updates and queries of the Python workflow under
+the same names. A run is started by the name `TrainingWorkflow` every time. The task queue it is started on decides
+which language runs it.
 
 ```bash
+python -m training.worker                              # terminal 1, in the project's folder: the steps
+
 cd training/typescript && npm install && npm run build
-npm run worker                                         # terminal 1: the workflow in TypeScript, on the queue training-ts
-python -m training.worker                              # terminal 2, in the project's folder: the steps
-python -m training.start --spoiled 100 --typescript    # terminal 3
+npm run worker                                         # terminal 2: the workflow in TypeScript, on the queue training-ts
+python -m training.start --spoiled 100 --typescript    # terminal 3, in the project's folder
+
+cd training/java && gradle installDist                 # needs Gradle, and a JDK newer than 8
+build/install/training-workflow/bin/training-workflow  # terminal 2: the workflow in Java, on the queue training-java
+python -m training.start --spoiled 100 --java          # terminal 3, in the project's folder
 ```
 
 The third prints what it prints for the Python workflow: `adapter b44e20fb42e7fe89 after 60 steps`, and 12 rows left
-out at step 2. Measured on 18 December 2026, with the small trainer unless the row says otherwise:
+out at step 2. The worker in Java is built for Java 8, as Temporal's SDK is. It was built with JDK 21 and Gradle
+8.10, and run on Java 8 and on Java 21.
 
-| A run of the workflow in TypeScript | The run of the Python workflow it was compared with | Adapter of both |
+Measured on 18 December 2026 with the small trainer. Each run in TypeScript and each run in Java was compared with a
+run of the Python workflow, and all three ended on the same adapter:
+
+| A run of the workflow in TypeScript, and one in Java | The run of the Python workflow it was compared with | Adapter of all three |
 |---|---|---|
 | Good data | The same | `996b44bcd98ba15f` |
-| 12 rows far off, shuffled | The same. Both found them at step 2 | `b44e20fb42e7fe89` |
-| 12 rows far off, in the table's order | The same. Both found them at step 13 and went back from step 12 to 10 | `b0090dfc46cceadb` |
+| 12 rows far off, shuffled | The same. All found them at step 2 | `b44e20fb42e7fe89` |
+| 12 rows far off, in the table's order | The same. All found them at step 13 and went back from step 12 to 10 | `b0090dfc46cceadb` |
 | A person took 24 rows out after step 20 | One that left them out from its first step | `6e6acda746de5d7a` |
 | The table was corrected after step 20 | One that read the corrected version from its first step | `8a3450bb6d95753c` |
-| `kill -9` on the worker in TypeScript after step 15, and another one started | The same, with nothing killed | `b44e20fb42e7fe89` |
-| The language model on the graphics card, with 12 junk answers at rows 300 to 311 | The page's run of that question | `ad030da021c11361`, loss 1.6697 |
+| `kill -9` on the worker in that language after step 15, and another one started | The same, with nothing killed | `b44e20fb42e7fe89` |
+
+With the language model on the graphics card, the workflow in TypeScript was run once, with 12 junk answers at rows
+300 to 311. It ended on the adapter of the page's run of that question, `ad030da021c11361`, with a loss of 1.6697.
+The workflow in Java has not been run with the language model: the card was shared that day (see
+[Limits](#limits)).
+
+### As services
+
+Seen as services, a run is two programs and the Temporal Service between them. Neither program calls the other.
+
+| Service | Written in | What it owns | What it needs |
+|---|---|---|---|
+| The workflow's worker | Python, TypeScript or Java | What the run decides: when to go back, what to leave out, what to ask a person | Little. It holds no model and reads no data |
+| The trainer's worker | Python | The model, the checkpoints and the rows | A graphics card for a language model |
+| The Temporal Service | Not ours | The history of every run, and the task queues | A database |
+
+* **Neither worker listens on a port.** Each asks the Temporal Service for work on its task queue. So no worker knows
+  another's address, and nothing in front of them shares out the load. A step that is asked for while no trainer
+  runs waits in its queue.
+* **What they agree on is small.** The name of a step, the name of its task queue, and the shapes of
+  `training/shared.py` as JSON. The trainer's worker was not changed for TypeScript or for Java.
+* **One can be replaced while a run is open.** The worker in TypeScript and the worker in Java were each killed with
+  `kill -9` after step 15. Another one was started, read the run's history, and the run ended on the adapter of a
+  run that nothing happened to. The same holds for the trainer's worker: it is the page's fourth question.
+* **The agreement is tested, not assumed.** `tests/test_training_languages.py` runs for each language: the same
+  adapter, the same record, the same numbers told to the trainer, and a field that the other language does not know
+  handed on to the steps as it came.
+* **A step through the Temporal Service takes milliseconds, not microseconds.** Between one step ending and the next
+  being asked for, the workflow's worker and the Temporal Service took about 5 ms in Python and about 8 ms in
+  TypeScript and in Java. The step then reached a Python worker in 1.5 ms. These are medians of 35 steps, on one
+  computer with Temporal's development server; a network and a real database add to them. For a step that trains
+  for seconds it is nothing. For a call that takes a millisecond itself it is most of the time, and such a call
+  belongs inside a step.
+* **What is not shown here.** A change to the workflow while runs are open has to keep their histories readable,
+  and that has to be done in every language the workflow is written in.
 
 What a second language costs:
 
 * **The shared pieces are written again.** Asking a person (`blocks/human.py`) and the timeouts and retries
-  (`blocks/policy.py`) are Python. The workflow in TypeScript has those lines a second time, and the shapes of
-  `training/shared.py` as well.
-* **Each SDK has its own words.** One change at a time is a lock in Python and a chain of promises in TypeScript. A
-  segment is stopped by cancelling the step in Python, and by cancelling a scope around it in TypeScript.
-* **JSON has one kind of number.** `10.0` leaves Python, arrives as `10`, and goes back as `10`. Python's converter
-  takes it for the decimal number its field asks for. Had a number changed on the way, the adapters would differ.
+  (`blocks/policy.py`) are Python. The workflows in TypeScript and in Java have those lines again, and the shapes of
+  `training/shared.py` as well. In Java a shape is a class, and a field that Python spells `at_step` is named twice.
+* **Each SDK has its own words.** One change at a time is a lock in Python and in Java, and a chain of promises in
+  TypeScript. A segment is stopped by cancelling the step in Python, and by cancelling a scope around it in
+  TypeScript and in Java.
+* **JSON has one kind of number.** In TypeScript `10.0` leaves Python, arrives as `10`, and goes back as `10`.
+  Python's converter takes it for the decimal number its field asks for. In Java the type of the field decides. Had
+  a number changed on the way, the adapters would differ.
 * **Adding is not the same everywhere.** The workflow tells the trainer what the loss of a row usually is: an average
-  over three checkpoints. Since Python 3.12 `sum` keeps what each addition rounds away, and a loop in TypeScript does
-  not. The first workflow in TypeScript told the trainer `0.9144640136633618` where Python said
-  `0.9144640136633617`. The adapters were still the same, because no row lay that close to the line. On 100,000 lists
-  the loop agreed with Python for 85,318. The workflow now adds as Python does, it agrees for all of them, and a
-  test compares what the two workflows tell the trainer.
-* **The page starts runs of the Python workflow only.** A run in TypeScript is started from the command line.
+  over three checkpoints. Since Python 3.12 `sum` keeps what each addition rounds away, and a plain loop does not.
+  The first workflow in TypeScript told the trainer `0.9144640136633618` where Python said `0.9144640136633617`. The
+  adapters were still the same, because no row lay that close to the line. On 100,000 lists the loop agreed with
+  Python for 85,318. Both workflows now add as Python does, and agree for all of them.
+* **Nor is writing a number.** Python writes a loss with three digits as `1.23e+03`. JavaScript's own way gives
+  `1230`, and it rounds a number that lies exactly between two texts the other way. Of 120,023 numbers it agreed
+  with Python for 59,294. Both workflows now round the digits themselves, and agree for all of them.
+* **The page starts runs of the Python workflow only.** A run in TypeScript or in Java is started from the command
+  line.
 
 ## Limits
 
@@ -367,9 +418,10 @@ What a second language costs:
 `tests/test_training_page.py` has eight for the page: two of its runs, what it shows of a run, and the worker with a
 graphics card. `tests/test_training_gpu.py` has five with the real trainer, about a minute and a half. Where there
 is no graphics card, or a library, the model or the rows are missing, they are skipped and say which.
-`tests/test_training_typescript.py` has five that compare the workflow in TypeScript with the one in Python. They
-need Node.js and the built worker (`npm install` and `npm run build` in `training/typescript`), and are skipped
-without them.
+`tests/test_training_languages.py` has seven that compare the workflow in another language with the one in Python,
+and runs each for TypeScript and for Java. A language needs its runtime and its built worker (`npm install` and
+`npm run build` in `training/typescript`; `gradle installDist` in `training/java`), and its tests are skipped without
+them.
 
 ```bash
 .venv/bin/pytest tests/test_training.py

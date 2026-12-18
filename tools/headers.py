@@ -56,6 +56,7 @@ class Style:
 PYTHON = Style(r'(?:#!.*\n)?"""[\s\S]*?"""\n?', '"""', "")
 SCRIPT = Style(BLOCK, " */", " * ", "@author", "@version")
 HASHES = Style(HASH, "", "# ")
+SLASHES = Style(r"(?://.*\n)+", "", "// ")
 STYLES = {
     ".py": PYTHON,
     ".js": SCRIPT,
@@ -64,7 +65,9 @@ STYLES = {
     ".ts": SCRIPT,
     ".css": Style(BLOCK, " */", " * "),
     ".html": Style(r"<!(?i:doctype) html>\n<!--[\s\S]*?-->\n?", "-->", "  "),
-    ".jsonc": Style(r"(?://.*\n)+", "", "// "),
+    ".java": SCRIPT,
+    ".jsonc": SLASHES,
+    ".gradle": SLASHES,
 }
 """The style of each kind of file. Every other kind uses ``#``, as shell and YAML do."""
 

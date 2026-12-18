@@ -22,3 +22,7 @@ bin/opencode
 # The training workflow in TypeScript: what npm installs, and what tsc builds from src/
 node_modules/
 training/typescript/lib/
+
+# The training workflow in Java: what Gradle builds from src/, and what it keeps for itself
+training/java/build/
+training/java/.gradle/

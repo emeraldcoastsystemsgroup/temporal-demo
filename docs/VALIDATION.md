@@ -69,12 +69,13 @@ With a local model (Qwen3.6 35B, served by vLLM) for the chat:
 | The clean machine | 776 | 66 | 0 |
 | The same workstation on 18 December 2026, with the training page | 1,097 | 5 | 0 |
 | The same, with the training workflow in TypeScript built | 1,109 | 5 | 0 |
+| The same, with the workflow in Java built as well | 1,120 | 5 | 0 |
 
 On the clean machine the skipped tests are those of the Codex, Cline and Antigravity harnesses: separate programs that
 setup does not install. The five skipped on 18 December are the tests of the trainer of a language model, which the
-project's own Python cannot run; in a Python with `torch` on that workstation all five passed. The five tests that
-compare the workflow in TypeScript with the one in Python need Node.js and the built worker, and are skipped
-without them.
+project's own Python cannot run; in a Python with `torch` on that workstation all five passed. The tests that
+compare the workflow in TypeScript and in Java with the one in Python, seven for each language, need that language's
+runtime and its built worker, and are skipped without them.
 
 What the tests cover, beyond each page's and each step's own:
 

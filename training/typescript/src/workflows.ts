@@ -30,6 +30,7 @@ import {
   proxyActivities,
   setHandler,
 } from "@temporalio/workflow";
+import { threeDigits, total } from "./numbers";
 
 /** Some rows that follow each other in the data. */
 export interface Section {
@@ -157,26 +158,6 @@ function sorted(numbers: Iterable<number>): number[] {
  */
 function rowsOf(section: Section): number[] {
   return Array.from({ length: section.count }, (_, index) => section.first + index);
-}
-
-/**
- * Add numbers as Python's `sum` adds them, so that an average comes out the same in both languages to the last bit.
- *
- * Since Python 3.12 `sum` keeps what each addition rounds away and adds it at the end. A plain loop does not, and
- * for about one list of three numbers in five its last bit is another.
- *
- * @param numbers The numbers.
- * @returns Their sum.
- */
-function total(numbers: number[]): number {
-  let sum = 0;
-  let lost = 0;
-  for (const one of numbers) {
-    const next = sum + one;
-    lost += Math.abs(sum) >= Math.abs(one) ? sum - next + one : one - next + sum;
-    sum = next;
-  }
-  return lost !== 0 && Number.isFinite(lost) ? sum + lost : sum;
 }
 
 /**
@@ -318,7 +299,7 @@ export async function TrainingWorkflow(request: TrainingRequest, pythonQueue = "
 
     // A step ran into rows that are far off. It did not learn from them, and nothing of the segment was saved,
     // so the run is already back at its checkpoint.
-    const size = trained.spike_loss === null ? "is not a number" : `is ${Number(trained.spike_loss.toPrecision(3))}`;
+    const size = trained.spike_loss === null ? "is not a number" : `is ${threeDigits(trained.spike_loss)}`;
     const found = `the loss of a row ${size} at step ${trained.spike_step}`;
     if (trained.bad.length === 0) {
       throw ApplicationFailure.nonRetryable(`${found}, and no row explains it; ${lastGood()}`);

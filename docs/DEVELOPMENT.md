@@ -24,7 +24,7 @@
 | `payroll/` | A payroll run whose data is encrypted before it leaves the worker |
 | `reports/` | A report on a schedule (`schedule.py` creates and deletes it) |
 | `batch/` | Hundreds of statements, one child process each, with a limit on how many run at once; one that fails is counted and the rest go on |
-| `training/` | A LoRA trained in segments, with a checkpoint after each. The workflow leaves bad sections out and goes back to the checkpoint before their first use (`workflows.py`); the steps are the same for every trainer (`activities.py`, `trainer.py`); the data is a Delta Lake table (`data.py`). Two trainers: a language model on a graphics card (`gpu.py`, rows from `dolly.py`) and a small one in plain Python for the tests (`small.py`, `lora.py`, `checkpoints.py`). `typescript/` has the workflow a second time, in TypeScript, calling the same steps |
+| `training/` | A LoRA trained in segments, with a checkpoint after each. The workflow leaves bad sections out and goes back to the checkpoint before their first use (`workflows.py`); the steps are the same for every trainer (`activities.py`, `trainer.py`); the data is a Delta Lake table (`data.py`). Two trainers: a language model on a graphics card (`gpu.py`, rows from `dolly.py`) and a small one in plain Python for the tests (`small.py`, `lora.py`, `checkpoints.py`). `typescript/` and `java/` have the workflow again, in TypeScript and in Java, calling the same steps |
 | `demo/` | The web server (`app.py`, `chat_api.py`, `codec_api.py`, `systems_api.py`, `products_api.py`), the systems as the pages use them (`company.py`), the Live code page (`live_api.py`, `live.py`, `live_chart.py`, `stories.py`, `source.py`), the reset before a presentation (`stage.py`), the demonstrations (`scenarios/`), the worker manager (`workers.py`), the process view's data (`observe.py`, `timeline.py`), the Performance page (`performance_api.py`, `performance.py`), what the Training page shows of a run and its table (`training_api.py`) and the pages (`static/`) |
 | `tools/` | `bootstrap.py` is what `bin/setup` runs: it checks the computer, makes `.venv`, installs the pinned libraries, the Temporal CLI and the chat's harness; `smoke.py` is `./bin/demo test`: it runs real demonstrations through the pages and fails when one fails; `record_histories.py` records the histories that later versions must replay; `make_env.py` builds `.env` from keys you have; `headers.py` keeps the author and the version in every file's header; `same_question.py` shows that a model does not always answer the same; `check_judge.py` tests the comparison of two answers on pairs sorted by hand |
 | `tests/` | Workflow, activity and page-logic tests on the SDK's time-skipping test server, with the real microservices over HTTP, the real agent harness and a scripted model server, and the n8n wrapper around a small engine in Node.js; they never touch the cluster, Kubernetes or a real model. `tests/histories/` holds the recorded histories that every version must replay. The harness's tests are skipped, with the reason, where the harness or a sandbox is missing |
@@ -104,6 +104,7 @@ python -m training.start --spoiled 100     # a section of the data is far off: t
 .venv-gpu/bin/python -m training.worker --gpu    # with a graphics card: see docs/TRAINING.md for the environment
 python -m training.start --real --junk 300      # a LoRA on a language model; 12 answers are junk
 python -m training.start --spoiled 100 --typescript   # the workflow in TypeScript; needs `npm run worker` in training/typescript
+python -m training.start --spoiled 100 --java         # the workflow in Java; needs its worker, see docs/TRAINING.md
 
 bin/temporal workflow show -w <payroll id> --codec-endpoint http://localhost:8400/codec   # read an encrypted process
 ```
@@ -114,8 +115,8 @@ bin/temporal workflow show -w <payroll id> --codec-endpoint http://localhost:840
   `pyproject.toml` holds both. `python -m tools.headers --write` corrects the headers, and
   `python -m tools.headers --set 1.1.0` gives the project a new version.
 * **Comments.** Every module, class and function says what it does. Python uses Google-style docstrings (`Args:`,
-  `Returns:`, `Raises:`); JavaScript and TypeScript use JSDoc. A test has none: its name says what it proves. Comments
-  inside a function explain why, not what.
+  `Returns:`, `Raises:`); JavaScript and TypeScript use JSDoc, and Java uses Javadoc. A test has none: its name says
+  what it proves. Comments inside a function explain why, not what.
 * **Names** are whole words: `purchase_order`, not `po`.
 * **Formatting** is done by Ruff and Prettier, at 120 columns.
 * **Files written by others** keep their own source and licence: three files in `cluster/` are Temporal's
