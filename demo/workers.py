@@ -84,11 +84,13 @@ NAME_PREFIX = {
 }
 """How each kind's workers are named: w1, w2 for orders; a1 for the agent; v2-1 for version 2 of the invoices."""
 
-OWN_PYTHON = {"training-gpu": ("TRAINING_PYTHON", ".venv-gpu/bin/python")}
-"""Kinds that need another Python than the dashboard's: the setting that names it, and where it is otherwise.
+OWN_PYTHON = {"training-gpu": "TRAINING_PYTHON"}
+"""Kinds that need another Python than the dashboard's, and the setting that names it.
 
 The worker that trains a language model needs ``torch`` for this computer's graphics card, which the project's own
-environment does not have. ``docs/TRAINING.md`` says how to make one that does.
+environment does not have. ``docs/TRAINING.md`` says how to make one that does. Nothing is looked for where the
+setting is empty: a model on the graphics card takes memory that other programs on the card may need, so a person
+switches it on.
 """
 
 CONSOLE_LINES = 400
@@ -145,12 +147,13 @@ def python_for(kind: str) -> str:
         kind: The kind of worker.
 
     Returns:
-        The path of the Python: the dashboard's own, unless the kind needs another.
+        The path of the Python: the dashboard's own, unless the kind needs another. It is empty where the kind
+        needs another and no setting names one.
     """
     if kind not in OWN_PYTHON:
         return sys.executable
-    name, usual = OWN_PYTHON[kind]
-    return setting(name) or str(PROJECT_ROOT / usual)
+    named = setting(OWN_PYTHON[kind])
+    return str(PROJECT_ROOT / named) if named else ""
 
 
 def _worker_kind(argv: list[str]) -> str | None:
@@ -211,6 +214,8 @@ class WorkerPool:
         if kind not in COMMANDS:
             raise ValueError(f"unknown worker kind {kind!r}")
         python = python_for(kind)
+        if not python:
+            raise ValueError(f"a {kind} worker is switched off: .env names no Python as {OWN_PYTHON[kind]}")
         if not Path(python).exists():
             raise ValueError(f"a {kind} worker needs the Python at {python}, which is not there")
         taken = {worker.name for worker in self.live()}

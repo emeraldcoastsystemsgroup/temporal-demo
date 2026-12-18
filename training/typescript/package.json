@@ -1,0 +1,19 @@
+{
+  "name": "training-workflow-typescript",
+  "description": "The training run of this project as a workflow in TypeScript. Its steps stay in Python.",
+  "version": "1.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "scripts": {
+    "build": "tsc",
+    "worker": "node lib/worker.js"
+  },
+  "dependencies": {
+    "@temporalio/worker": "1.28.0",
+    "@temporalio/workflow": "1.28.0"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12",
+    "typescript": "7.1.2"
+  }
+}

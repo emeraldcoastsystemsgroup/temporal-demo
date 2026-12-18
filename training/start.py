@@ -16,6 +16,9 @@ With a language model, which also needs ``python -m training.worker --gpu``:
     python -m training.start --real --junk 300       12 answers from row 300 on are junk
     python -m training.start --real --swapped 700    24 answers from row 700 on belong to the row after
 
+With ``--typescript`` the run is one of the same workflow written in TypeScript (``training/typescript``), which needs
+``npm run worker`` there as well. Its steps are the same Python steps.
+
 Author: Roger Murphy <roger.murphy@emeraldcoastsystemsgroup.com>
 Version: 1.0.0
 """
@@ -25,6 +28,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import time
+from typing import Any
 
 from temporalio.client import Client, WorkflowHandle
 
@@ -48,6 +52,9 @@ REAL_ROWS, REAL_STEPS_PER_CHECKPOINT, REAL_STEP_SECONDS = 1024, 16, 2.0
 
 JUNK_ROWS, SWAPPED_ROWS = 12, 24
 """How many rows of a language model's data get junk for an answer, or the answer of the row after."""
+
+TYPESCRIPT_TASK_QUEUE = "training-ts"
+"""The task queue of the worker that runs the workflow written in TypeScript: ``training/typescript/src/worker.ts``."""
 
 
 def name_of_run() -> str:
@@ -117,6 +124,21 @@ async def start_run(client: Client, request: TrainingRequest) -> WorkflowHandle[
     return await client.start_workflow(TrainingWorkflow.run, request, id=request.run_id, task_queue=TASK_QUEUE)
 
 
+async def start_typescript_run(client: Client, request: TrainingRequest) -> WorkflowHandle[Any, TrainingResult]:
+    """Start a run of the same workflow written in TypeScript. It is started by its name, as any language would.
+
+    Args:
+        client: The connection to Temporal.
+        request: The run.
+
+    Returns:
+        The workflow's handle.
+    """
+    return await client.start_workflow(
+        "TrainingWorkflow", request, id=request.run_id, task_queue=TYPESCRIPT_TASK_QUEUE, result_type=TrainingResult
+    )
+
+
 async def main() -> None:
     """Start one run from the command line and wait for it."""
     parser = argparse.ArgumentParser(description="Train a LoRA adapter, with a checkpoint every few steps.")
@@ -129,6 +151,9 @@ async def main() -> None:
         "--swapped", type=int, help=f"with --real: the first of {SWAPPED_ROWS} rows with shifted answers"
     )
     parser.add_argument("--in-order", action="store_true", help="read the rows in the table's order, not shuffled")
+    parser.add_argument(
+        "--typescript", action="store_true", help="run the workflow written in TypeScript; needs its worker as well"
+    )
     args = parser.parse_args()
     if args.real and (args.spoiled is not None or args.off is not None):
         parser.error("--spoiled and --off are for the small trainer; with --real use --junk or --swapped")
@@ -141,7 +166,8 @@ async def main() -> None:
     else:
         request = make_run(args.spoiled, args.off, args.step_seconds, args.in_order)
         section = (args.spoiled, SPOILED_ROWS) if args.spoiled is not None else (args.off, OFF_ROWS)
-    handle = await start_run(client, request)
+    handle: WorkflowHandle[Any, TrainingResult]
+    handle = await (start_typescript_run(client, request) if args.typescript else start_run(client, request))
     print(f"started {request.run_id}: {workflow_url(client.namespace, request.run_id)}", flush=True)
     if section[0] is not None:
         print("to correct the section in the table while the run trains:")

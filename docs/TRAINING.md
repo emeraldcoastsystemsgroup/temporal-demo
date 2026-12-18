@@ -31,9 +31,11 @@ These are the runs with the language model, on the computer named under [What wa
 question with its second run takes about two minutes there. The page starts the worker with the graphics card for a
 run and stops it afterwards, so the card is free between runs.
 
-Where a computer has no Python for the graphics card (see [below](#try-it-with-a-graphics-card)), the page trains
-with the small trainer and says so in the run's first line: 240 rows, 30 steps, a checkpoint every 5, the section
-at rows 100 to 111, and about 40 seconds for a question. The same four answers come out, with other names.
+The page uses the graphics card only where `.env` names the Python that trains on it, as `TRAINING_PYTHON` (see
+[below](#try-it-with-a-graphics-card)). Where it names none, the page trains with the small trainer and says so in
+the run's first line: 240 rows, 30 steps, a checkpoint every 5, the section at rows 100 to 111, and about 40 seconds
+for a question. The same four answers come out, with other names. It is switched off until a person switches it on
+because a model loaded onto a card that other programs fill can push them off it: see [Limits](#limits).
 
 The panel on the right asks the table and the run separately, because they are kept separately: the versions of the
 table by Delta Lake, and the checkpoints, the rows left out and each time the run went back by the workflow.
@@ -71,6 +73,23 @@ It does not pay for:
   to the start (see [Limits](#limits)). The run still does the right thing; it saves little.
 * **Starting again after a crash, and nothing else.** A job scheduler that starts the script again, and a trainer
   that takes up its newest checkpoint, do that without a workflow.
+
+## What is known practice, and what is added
+
+No part of this is a new idea. Each is in use, and most are done by hand.
+
+| Part | Where it is known from |
+|---|---|
+| A training job as a workflow that outlives its machines | Temporal names the training of models among its uses for AI ([its documentation](https://docs.temporal.io/ai)) |
+| Going back to a checkpoint before the loss jumped, and skipping the data that came next | The makers of PaLM restarted about 100 steps before a jump and skipped 200 to 500 batches ([the PaLM paper](https://arxiv.org/abs/2204.02311)) |
+| Taking rows out of a model by training again from the last checkpoint that never saw them | SISA training, in the paper that named machine unlearning ([Bourtoule and others](https://arxiv.org/abs/1912.03817)) |
+
+What the run adds is the record that turns these from a search into a step: which version of the table and which
+rows every checkpoint was built on, kept by the run itself, so that the run picks the checkpoint and says what it did.
+A short search found no published example of the three together. That is not proof that nobody has built it.
+
+One caution from the same paper: its jumps came from particular batches meeting a particular state of the model, and
+the same batches did no harm from an earlier checkpoint. A rule that blames rows, as the one here does, has that limit.
 
 ## What is trained
 
@@ -135,6 +154,15 @@ Two workers, because that is how such a run is laid out: the workflow needs almo
 the steps that train go to a task queue of their own (`training-gpu`), where only workers with a graphics card
 listen. A worker with a graphics card trains one step at a time.
 
+The page uses that trainer once `.env` names its Python, and goes back to the small one when the line is emptied:
+
+```bash
+TRAINING_PYTHON=.venv-gpu/bin/python
+```
+
+The page reads `.env` again when it changes, so it needs no restart. Look first at what else holds the card
+(`nvidia-smi`): the page loads the model for a run without asking whether there is room.
+
 ## What was measured
 
 On one computer (NVIDIA GB10; torch 2.14.1 with CUDA 13.0, transformers 5.27.1, peft 0.22.0), on 18 December 2026.
@@ -162,6 +190,15 @@ how). On another card or another version of a library the names differ.
 **In the trainer.** `training/trainer.py` is the seam: `begin`, `load`, `forward`, `learn`, `save`, `at_checkpoint`
 and `held_back`. A trainer never hears of Temporal, and the workflow never sees a weight. To train something else,
 write these seven calls for it and choose it in the worker, as `training/worker.py` does with `--gpu`.
+
+**Not by attaching.** Elsewhere this project puts Temporal around software without changing it: `script/attach.py`
+reads a script and makes each call of one of its functions a step, `n8n/attach.cjs` is loaded into n8n, and
+`agent/opencode/plugins/temporal.ts` is a plugin of the agent's harness. That works where what a step returns is plain
+data: a step that is done is not run again, and what was recorded is handed back. A trainer's state is an adapter on a
+graphics card. It cannot be handed back from a record; it has to be loaded from a checkpoint. So the seam here is
+seven calls and not one line. A callback added to a training script that exists could record the rows and the
+checkpoints and stop the run. To go back and forward, the script would still have to start from a named checkpoint
+without named rows. That is not built here.
 
 **Between the steps.** `training/activities.py` has the loop. Before a step learns from its rows it looks at their
 losses, which is where a bad section is stopped (see below).
@@ -252,6 +289,54 @@ Replay answers "would today's code have decided the same?". It does not answer "
 out?": no step runs during a replay, so nothing is trained. To try another decision, start a run from the same table
 and seed with the rows in `leave_out`. The pairs above show that it ends where the first run would have.
 
+## In another language
+
+The workflow and its steps meet only in names and plain data: the name of a step, the task queue it waits on, and
+JSON. So the two need not be in one language. The steps stay in Python, where the libraries that train are. The
+workflow can be written in any language Temporal has an SDK for: its documentation lists Go, Java, Python,
+TypeScript, .NET, PHP and Ruby ([Temporal's SDKs](https://docs.temporal.io/encyclopedia/temporal-sdks)). C++ is not
+among them. Code in C++ is reached from a step, as the graphics card's libraries are reached here from a Python step.
+
+`training/typescript/src/workflows.ts` is the same workflow in TypeScript. It calls the Python steps by their names,
+and it answers the updates and queries of the Python workflow under the same names.
+
+```bash
+cd training/typescript && npm install && npm run build
+npm run worker                                         # terminal 1: the workflow in TypeScript, on the queue training-ts
+python -m training.worker                              # terminal 2, in the project's folder: the steps
+python -m training.start --spoiled 100 --typescript    # terminal 3
+```
+
+The third prints what it prints for the Python workflow: `adapter b44e20fb42e7fe89 after 60 steps`, and 12 rows left
+out at step 2. Measured on 18 December 2026, with the small trainer unless the row says otherwise:
+
+| A run of the workflow in TypeScript | The run of the Python workflow it was compared with | Adapter of both |
+|---|---|---|
+| Good data | The same | `996b44bcd98ba15f` |
+| 12 rows far off, shuffled | The same. Both found them at step 2 | `b44e20fb42e7fe89` |
+| 12 rows far off, in the table's order | The same. Both found them at step 13 and went back from step 12 to 10 | `b0090dfc46cceadb` |
+| A person took 24 rows out after step 20 | One that left them out from its first step | `6e6acda746de5d7a` |
+| The table was corrected after step 20 | One that read the corrected version from its first step | `8a3450bb6d95753c` |
+| `kill -9` on the worker in TypeScript after step 15, and another one started | The same, with nothing killed | `b44e20fb42e7fe89` |
+| The language model on the graphics card, with 12 junk answers at rows 300 to 311 | The page's run of that question | `ad030da021c11361`, loss 1.6697 |
+
+What a second language costs:
+
+* **The shared pieces are written again.** Asking a person (`blocks/human.py`) and the timeouts and retries
+  (`blocks/policy.py`) are Python. The workflow in TypeScript has those lines a second time, and the shapes of
+  `training/shared.py` as well.
+* **Each SDK has its own words.** One change at a time is a lock in Python and a chain of promises in TypeScript. A
+  segment is stopped by cancelling the step in Python, and by cancelling a scope around it in TypeScript.
+* **JSON has one kind of number.** `10.0` leaves Python, arrives as `10`, and goes back as `10`. Python's converter
+  takes it for the decimal number its field asks for. Had a number changed on the way, the adapters would differ.
+* **Adding is not the same everywhere.** The workflow tells the trainer what the loss of a row usually is: an average
+  over three checkpoints. Since Python 3.12 `sum` keeps what each addition rounds away, and a loop in TypeScript does
+  not. The first workflow in TypeScript told the trainer `0.9144640136633618` where Python said
+  `0.9144640136633617`. The adapters were still the same, because no row lay that close to the line. On 100,000 lists
+  the loop agreed with Python for 85,318. The workflow now adds as Python does, it agrees for all of them, and a
+  test compares what the two workflows tell the trainer.
+* **The page starts runs of the Python workflow only.** A run in TypeScript is started from the command line.
+
 ## Limits
 
 * **The rule is a rule of thumb.** It found junk exactly. Of 24 answers that belonged to the row after, it found 11
@@ -269,13 +354,22 @@ and seed with the rows in `leave_out`. The pairs above show that it ends where t
 * **The same adapter twice has a price.** The real trainer computes attention the plain way, which is slower than
   the usual one and takes more memory.
 * **One model, one size.** A larger model changes the times and the memory, not the workflow.
+* **The trainer shares the graphics card with whatever else is on it.** The page loads the trainer for a run and
+  frees it afterwards. It does not look first whether there is room. On the computer where these were measured the
+  memory was nearly full, and two model servers that hold the same card were restarted at moments when a trainer was
+  being loaded or was on the card: one of them in every group of runs, the other three times in a day. Both came back
+  by themselves. Nine runs that shared one trainer, loaded once, disturbed neither. That is why the page trains with
+  the small trainer until `.env` names a Python for the card.
 
 ## Tests
 
 `tests/test_training.py` has 38 tests with the small trainer; they need no graphics card and take seven seconds.
-`tests/test_training_page.py` has seven for the page: two of its runs, what it shows of a run, and the worker with a
+`tests/test_training_page.py` has eight for the page: two of its runs, what it shows of a run, and the worker with a
 graphics card. `tests/test_training_gpu.py` has five with the real trainer, about a minute and a half. Where there
 is no graphics card, or a library, the model or the rows are missing, they are skipped and say which.
+`tests/test_training_typescript.py` has five that compare the workflow in TypeScript with the one in Python. They
+need Node.js and the built worker (`npm install` and `npm run build` in `training/typescript`), and are skipped
+without them.
 
 ```bash
 .venv/bin/pytest tests/test_training.py

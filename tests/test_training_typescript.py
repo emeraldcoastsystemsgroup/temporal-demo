@@ -1,0 +1,174 @@
+"""The training workflow written in TypeScript, against the one in Python: the same steps, and the same adapter.
+
+``training/typescript/src/workflows.ts`` holds the workflow a second time. Both workflows call the Python steps, so
+a run of one and a run of the other must end on a checkpoint of the same name, which is a hash of its contents.
+
+These tests need Node.js and the built worker: ``npm install`` and ``npm run build`` in ``training/typescript``. Where
+either is missing they are skipped and say so.
+
+Author: Roger Murphy <roger.murphy@emeraldcoastsystemsgroup.com>
+Version: 1.0.0
+"""
+
+from __future__ import annotations
+
+import asyncio
+import os
+import shutil
+import uuid
+from collections.abc import AsyncIterator
+from pathlib import Path
+from typing import Any
+
+import pytest
+from temporalio import activity
+from temporalio.client import WorkflowFailureError, WorkflowHandle
+from temporalio.testing import WorkflowEnvironment
+
+from training import activities, data
+from training.shared import Fault, Section, Segment, Trained, TrainingRequest, TrainingResult
+from training.workflows import TrainingWorkflow
+
+from .chats import until
+from .test_training import OFF, SPOILED, Gate, checkpoint_folder, finished, run_of, training_worker  # noqa: F401
+
+BUILT = Path(__file__).parent.parent / "training" / "typescript" / "lib" / "worker.js"
+"""The worker that ``npm run build`` makes."""
+
+pytestmark = pytest.mark.skipif(
+    shutil.which("node") is None or not BUILT.exists(),
+    reason="needs Node.js, and `npm install` and `npm run build` in training/typescript",
+)
+
+
+@pytest.fixture(scope="module")
+async def typescript(env: WorkflowEnvironment) -> AsyncIterator[str]:
+    """Run the worker of the workflow in TypeScript for the tests of this file; yields its task queue."""
+    queue = f"training-ts-test-{uuid.uuid4().hex[:8]}"
+    settings = {"TEMPORAL_ADDRESS": env.client.service_client.config.target_host, "TRAINING_TS_QUEUE": queue}
+    process = await asyncio.create_subprocess_exec(
+        shutil.which("node") or "node",
+        str(BUILT),
+        env={**os.environ, **settings},
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.STDOUT,
+    )
+    assert process.stdout is not None
+    said = b""
+    while b"polling task queue" not in said:
+        line = await asyncio.wait_for(process.stdout.readline(), 60)
+        assert line, f"the worker ended before it listened: {said.decode()}"
+        said += line
+    rest = asyncio.ensure_future(process.stdout.read())  # what it says later must not fill the pipe
+    try:
+        yield queue
+    finally:
+        process.kill()
+        await process.wait()
+        rest.cancel()
+
+
+async def start(
+    env: WorkflowEnvironment, typescript: str, steps: str, request: TrainingRequest
+) -> WorkflowHandle[Any, TrainingResult]:
+    """Start a run of the workflow in TypeScript.
+
+    Args:
+        env: The test's Temporal Service.
+        typescript: The task queue of the worker in TypeScript.
+        steps: The task queue of the Python worker that has the steps.
+        request: The run.
+
+    Returns:
+        The workflow's handle.
+    """
+    return await env.client.start_workflow(
+        "TrainingWorkflow", args=[request, steps], id=request.run_id, task_queue=typescript, result_type=TrainingResult
+    )
+
+
+async def test_a_bad_section_is_found_and_left_out_exactly_as_the_python_workflow_does_it(
+    env: WorkflowEnvironment, typescript: str
+) -> None:
+    async with training_worker(env, activities.ALL) as queue:
+        handle = await start(env, typescript, queue, run_of(SPOILED))
+        result = await handle.result()
+        record = await handle.query("record")
+        again = run_of(SPOILED)
+        python = await finished(env, queue, again)
+        python_record = await env.client.get_workflow_handle(again.run_id).query(TrainingWorkflow.record)
+    assert result.left_out == SPOILED.rows() and result.steps == 60
+    assert result == python, "the same adapter, the same loss, and the same account of going back"
+    assert {**record, "table": ""} == {**python_record, "table": ""}
+    assert await handle.query("stage") == "step 60 of 60, on version 0 of the data; 12 rows left out"
+
+
+async def test_the_trainer_is_told_the_same_numbers_to_the_last_bit(env: WorkflowEnvironment, typescript: str) -> None:
+    told: dict[str, list[tuple[int, float, float]]] = {}
+
+    @activity.defn(name="train_steps")
+    def train_steps(segment: Segment) -> Trained:
+        """Train the segment, and keep what the workflow said the loss of a row usually is."""
+        usual = (segment.first, segment.usual.loss, segment.usual.spread)
+        told.setdefault(segment.request.run_id, []).append(usual)
+        return activities.train_steps(segment)
+
+    steps = [train_steps if step is activities.train_steps else step for step in activities.ALL]
+    async with training_worker(env, steps) as queue:
+        ours, theirs = run_of(SPOILED), run_of(SPOILED)
+        await (await start(env, typescript, queue, ours)).result()
+        await finished(env, queue, theirs)
+    # An average over three checkpoints is where the languages differ: Python's sum keeps what an addition rounds
+    # away, and a plain loop does not.
+    assert len(told[ours.run_id]) > 12, "segments past the third checkpoint were trained"
+    assert told[ours.run_id] == told[theirs.run_id]
+
+
+async def test_rows_a_person_names_late_give_the_adapter_of_a_python_run_that_never_had_them(
+    env: WorkflowEnvironment, typescript: str
+) -> None:
+    gate = Gate(first=21)
+    async with training_worker(env, gate.steps()) as queue:
+        handle = await start(env, typescript, queue, run_of(OFF))
+        assert await asyncio.to_thread(gate.reached.wait, 30)
+        answer = await handle.execute_update("take_out", Section(OFF.first, OFF.count))
+        gate.open.set()
+        result = await handle.result()
+        without = await finished(env, queue, run_of(OFF, leave_out=[OFF]))
+    assert answer.startswith("rows 40 to 63 are left out; the run goes back from step 20 to the checkpoint after step")
+    assert [(change.why, change.at_step) for change in result.rollbacks] == [("a person named them", 20)]
+    assert result.left_out == OFF.rows()
+    assert (result.checkpoint, result.loss) == (without.checkpoint, without.loss)
+
+
+async def test_a_corrected_table_gives_the_adapter_of_a_python_run_on_data_that_was_right_all_along(
+    env: WorkflowEnvironment, typescript: str
+) -> None:
+    gate, request = Gate(first=21), run_of(OFF)
+    async with training_worker(env, gate.steps()) as queue:
+        handle = await start(env, typescript, queue, request)
+        assert await asyncio.to_thread(gate.reached.wait, 30)
+        corrected = data.replace(request.table, data.right(request.table, OFF, seed=7))
+        answer = await handle.execute_update("use_version", corrected)
+        gate.open.set()
+        result = await handle.result()
+        right = await finished(env, queue, run_of())
+    assert answer.startswith("version 1: 24 changed, 0 removed, 0 added; the run goes back from step 20")
+    assert [(change.why, change.rows) for change in result.rollbacks] == [
+        ("the data moved from version 0 to version 1", OFF.rows())
+    ]
+    assert result.version == 1 and result.left_out == []
+    assert (result.checkpoint, result.loss) == (right.checkpoint, right.loss)
+
+
+async def test_a_run_that_would_leave_out_too_much_asks_a_person_and_stops_when_told(
+    env: WorkflowEnvironment, typescript: str
+) -> None:
+    async with training_worker(env, activities.ALL) as queue:
+        handle = await start(env, typescript, queue, run_of(Fault(60, 100, 40.0)))
+        question = await until(lambda: handle.query("awaiting"))
+        assert question["options"] == ["go on", "stop"] and "more than 25% of the data" in question["question"]
+        assert await handle.execute_update("decide", "stop") == "recorded: stop"
+        with pytest.raises(WorkflowFailureError) as failure:
+            await handle.result()
+    assert "the last good checkpoint is" in str(failure.value.cause)

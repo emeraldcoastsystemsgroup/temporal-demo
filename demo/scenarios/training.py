@@ -1,8 +1,10 @@
 """A model's training run on a page: bad data found, data corrected, rows taken out, and a trainer that dies.
 
-Every run trains for real. Where this computer has a Python with ``torch``, ``transformers`` and ``peft``
-(``demo.workers.OWN_PYTHON``), the trainer is a LoRA on a language model on the graphics card. Where it has none, the
-small trainer in plain Python takes the same steps from the same workflow, and the run says so.
+Every run trains for real. Where ``.env`` names a Python with ``torch``, ``transformers`` and ``peft``
+(``demo.workers.OWN_PYTHON``), the trainer is a LoRA on a language model on the graphics card. Where it names none,
+the small trainer in plain Python takes the same steps from the same workflow, and the run says so. The graphics card
+is not used unless a person has switched it on, because a model loaded onto a card that other programs fill can push
+them off it.
 
 The rows are read in the table's order, as data that arrives over time is read. A section that is wrong is then first
 used in the middle of a run, and going back past it keeps what was trained before. Where a run had to go back, a
@@ -34,7 +36,7 @@ from training.shared import GPU_TASK_QUEUE, Fault, Row, Section, TrainingRequest
 from training.start import start_run
 from training.workflows import TrainingWorkflow
 
-from ..workers import python_for
+from ..workers import OWN_PYTHON, python_for
 from .base import Run, Stage
 
 Handle = WorkflowHandle[TrainingWorkflow, TrainingResult]
@@ -83,6 +85,9 @@ REAL = Size("training-gpu", GPU_TASK_QUEUE, 512, 8, 2.0, Section(300, 12), Secti
 SMALL = Size("training", None, 240, 5, 0.5, Section(100, 12), Section(96, 24), Section(100, 24), 20)
 """The small trainer: 30 steps in the table's order, and a checkpoint every 5."""
 
+SWITCH = OWN_PYTHON[REAL.kind]
+"""The setting that switches the trainer on the graphics card on, by naming its Python."""
+
 SEED = 7
 """What every run on the page draws its adapter's first numbers from, so that two runs can be compared."""
 
@@ -127,15 +132,20 @@ _stopping: set[int] = set()
 
 @asynccontextmanager
 async def _trainer(stage: Stage, run: Run, params: dict[str, Any]) -> AsyncIterator[Size]:
-    """Choose the trainer this computer has, start its workers, and free the graphics card afterwards."""
-    python = Path(python_for(REAL.kind))
-    real = python.exists() if params.get("real") is None else bool(params["real"])
+    """Choose the trainer that is switched on, start its workers, and free the graphics card afterwards."""
+    python = python_for(REAL.kind)
+    there = bool(python) and Path(python).exists()
+    real = there if params.get("real") is None else bool(params["real"])
     size = REAL if real else SMALL
     if "step_seconds" in params:
         size = dataclasses.replace(size, step_seconds=float(params["step_seconds"]))
     stage.workers_ready(run, "training")
     if not real:
-        why = "" if python.exists() else f", because no Python with torch, transformers and peft is at {python}"
+        why = ""
+        if not python:
+            why = f", because the one on the graphics card is switched off: .env names no Python as {SWITCH}"
+        elif not there:
+            why = f", because no Python with torch, transformers and peft is at {python}"
         run.say(
             f"Trainer: the small one, a LoRA of rank 2 in plain Python{why}. The workflow, its steps and the Delta "
             "Lake table are the same as for a language model; docs/TRAINING.md says how to train one here."

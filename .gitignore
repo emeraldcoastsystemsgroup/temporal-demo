@@ -18,3 +18,7 @@ bin/temporal
 
 # The agent harness (downloaded by python -m agent.install; 268 MB)
 bin/opencode
+
+# The training workflow in TypeScript: what npm installs, and what tsc builds from src/
+node_modules/
+training/typescript/lib/

@@ -25,7 +25,7 @@ from temporalio.worker import Worker
 from demo import training_api
 from demo.scenarios import Run, Stage
 from demo.scenarios import training as page
-from demo.workers import WorkerPool, python_for
+from demo.workers import PROJECT_ROOT, WorkerPool, python_for
 from training import activities, trainer
 from training import shared as training_shared
 from training.shared import TASK_QUEUE, RollBack, Section, TrainingResult
@@ -115,6 +115,19 @@ async def test_without_a_python_for_the_graphics_card_the_small_trainer_runs_and
     assert run.workflow_id and run.workflow_id.startswith("training-")
 
 
+async def test_the_graphics_card_is_not_used_unless_a_setting_switches_it_on(
+    stage: Stage, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("TRAINING_PYTHON")
+    run = a_run()
+    await page.found(stage, run, {"step_seconds": 0})
+    first = run.lines[0]["text"]
+    assert first.startswith("Trainer: the small one")
+    assert "is switched off: .env names no Python as TRAINING_PYTHON" in first
+    assert stage.pool.asked == ["training"], "nothing was asked of a graphics card"  # type: ignore[attr-defined]
+    assert run.lines[-1]["kind"] == "point", "and the run ends as it does with any trainer"
+
+
 async def test_a_section_that_is_a_little_wrong_is_not_found_and_the_run_says_that_too(stage: Stage) -> None:
     run = a_run()
     await page.found(stage, run, {"step_seconds": 0, "fault": "mild"})
@@ -176,5 +189,9 @@ def test_the_worker_with_a_graphics_card_has_a_python_of_its_own(monkeypatch: py
     assert python_for("training") == python_for("orders")
     with pytest.raises(ValueError, match=r"needs the Python at .*no-such-python, which is not there"):
         WorkerPool().start("training-gpu")
+    monkeypatch.setenv("TRAINING_PYTHON", ".venv-gpu/bin/python")
+    assert python_for("training-gpu") == str(PROJECT_ROOT / ".venv-gpu/bin/python"), "a path from this folder"
     monkeypatch.delenv("TRAINING_PYTHON")
-    assert python_for("training-gpu").endswith(".venv-gpu/bin/python")
+    assert python_for("training-gpu") == "", "nobody named one, and none is looked for"
+    with pytest.raises(ValueError, match=r"is switched off: \.env names no Python as TRAINING_PYTHON"):
+        WorkerPool().start("training-gpu")

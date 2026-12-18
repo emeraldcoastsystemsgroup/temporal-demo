@@ -198,8 +198,9 @@ def write(found: dict[str, Found], kept: dict[str, str]) -> str:
     lines += [
         "",
         "# " + "-" * 89 + " the training page",
-        "# The Python that trains a language model on the graphics card: one with torch, transformers and peft.",
-        "# Empty: .venv-gpu/bin/python in this folder. Without one, the page trains with the small trainer",
+        "# The Python that trains a language model on the graphics card: one with torch, transformers and peft,",
+        "# such as .venv-gpu/bin/python. Empty: the page trains with the small trainer and loads nothing onto the",
+        "# card. A model on the card takes memory that other programs there may need: see docs/TRAINING.md",
         _line("TRAINING_PYTHON", kept.get("TRAINING_PYTHON", "")),
     ]
     written = {line.partition("=")[0] for line in lines if not line.startswith("#")}

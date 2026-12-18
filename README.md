@@ -115,7 +115,9 @@ operation of Gitea, Jira, GitHub, PagerDuty or Argo Workflows is a step, without
 A LoRA adapter for a language model, trained from a Delta Lake table with a checkpoint every few steps. Put junk into
 the data, correct the table in the middle of the run, take rows out that it has trained on, kill the trainer: the run
 goes back to the last checkpoint that never saw the rows, trains on, and ends on the same adapter, to the last bit, as
-a run that never had the problem. On a computer without a graphics card a small trainer takes the same steps.
+a run that never had the problem. A small trainer takes the same steps without a graphics card, and the page uses it
+until a setting names the Python for the card. The workflow is there a second time in TypeScript, calling the same
+Python steps and ending on the same adapter.
 [What the table keeps, what the run adds, and what was measured](docs/TRAINING.md)
 
 ### Agent chat: an agent that survives a crash
