@@ -11,6 +11,7 @@ const PAGES = [
   ["Business processes", "/business"],
   ["Distributed systems", "/distributed"],
   ["Integrations", "/integrations"],
+  ["Training", "/training"],
   ["Agent chat", "/chat"],
   ["Performance", "/performance"],
   ["Process monitor", "/watch"],

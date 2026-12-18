@@ -17,4 +17,6 @@
 | The chat page says the chat is off | It says why: bubblewrap is missing (`sudo apt install bubblewrap`), or the system does not let it make a sandbox ([Let bubblewrap make its sandbox](AGENT.md#let-bubblewrap-make-its-sandbox)) |
 | `./bin/demo` says a port is already in use | Another program holds it; `ss -ltnp 'sport = :<port>'` shows which. Stop it, then run `./bin/demo` again |
 | The Live code page says `Stuck: the new code does not match the steps already taken` | The file was changed above a step that has already run: put the old steps back and save |
+| The training page says it trains with the small trainer | No Python with `torch`, `transformers` and `peft` is at `.venv-gpu/bin/python`: [make one](TRAINING.md#try-it-with-a-graphics-card), or name yours in `.env` as `TRAINING_PYTHON` |
+| A training run says no `training-gpu` worker has run for 30 s | The worker with the graphics card stopped; the console on the right of the page says why. Most often the card has no memory left |
 | `address already in use` from `python -m demo` | It is already running: open http://127.0.0.1:8400, or use `--port 8401` |

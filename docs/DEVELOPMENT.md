@@ -24,7 +24,8 @@
 | `payroll/` | A payroll run whose data is encrypted before it leaves the worker |
 | `reports/` | A report on a schedule (`schedule.py` creates and deletes it) |
 | `batch/` | Hundreds of statements, one child process each, with a limit on how many run at once; one that fails is counted and the rest go on |
-| `demo/` | The web server (`app.py`, `chat_api.py`, `codec_api.py`, `systems_api.py`, `products_api.py`), the systems as the pages use them (`company.py`), the Live code page (`live_api.py`, `live.py`, `live_chart.py`, `stories.py`, `source.py`), the reset before a presentation (`stage.py`), the demonstrations (`scenarios/`), the worker manager (`workers.py`), the process view's data (`observe.py`, `timeline.py`), the Performance page (`performance_api.py`, `performance.py`) and the pages (`static/`) |
+| `training/` | A LoRA trained in segments, with a checkpoint after each. The workflow leaves bad sections out and goes back to the checkpoint before their first use (`workflows.py`); the steps are the same for every trainer (`activities.py`, `trainer.py`); the data is a Delta Lake table (`data.py`). Two trainers: a language model on a graphics card (`gpu.py`, rows from `dolly.py`) and a small one in plain Python for the tests (`small.py`, `lora.py`, `checkpoints.py`) |
+| `demo/` | The web server (`app.py`, `chat_api.py`, `codec_api.py`, `systems_api.py`, `products_api.py`), the systems as the pages use them (`company.py`), the Live code page (`live_api.py`, `live.py`, `live_chart.py`, `stories.py`, `source.py`), the reset before a presentation (`stage.py`), the demonstrations (`scenarios/`), the worker manager (`workers.py`), the process view's data (`observe.py`, `timeline.py`), the Performance page (`performance_api.py`, `performance.py`), what the Training page shows of a run and its table (`training_api.py`) and the pages (`static/`) |
 | `tools/` | `bootstrap.py` is what `bin/setup` runs: it checks the computer, makes `.venv`, installs the pinned libraries, the Temporal CLI and the chat's harness; `smoke.py` is `./bin/demo test`: it runs real demonstrations through the pages and fails when one fails; `record_histories.py` records the histories that later versions must replay; `make_env.py` builds `.env` from keys you have; `headers.py` keeps the author and the version in every file's header; `same_question.py` shows that a model does not always answer the same; `check_judge.py` tests the comparison of two answers on pairs sorted by hand |
 | `tests/` | Workflow, activity and page-logic tests on the SDK's time-skipping test server, with the real microservices over HTTP, the real agent harness and a scripted model server, and the n8n wrapper around a small engine in Node.js; they never touch the cluster, Kubernetes or a real model. `tests/histories/` holds the recorded histories that every version must replay. The harness's tests are skipped, with the reason, where the harness or a sandbox is missing |
 | `bin/demo` | Starts everything and opens the pages |
@@ -64,7 +65,8 @@ decision = await self.ask_person(
 step: `question-list`, `run-log`, `process-list`, `worker-panel`, `status-bar`, `scale-results`, `chat-list`,
 `chat-panel`, `context-view`, `harness-view`, `stored-view`, `workspace-view`, `pod-list`, `system-facts`, `json-view` (a JSON text as a tree that
 folds), `code-view` (a program with its running line), `time-chart`, `run-times`, `live-controls`, `model-compare`,
-`model-default`, `action-table`, `run-chart` (one panel for each number of a run), `product-list`, `ticket-list`, `page-nav` (the tabs). Each page only wires them together (`js/pages/`).
+`model-default`, `action-table`, `run-chart` (one panel for each number of a run), `product-list`, `ticket-list`,
+`training-facts` (a training run's table and its own record, side by side), `page-nav` (the tabs). Each page only wires them together (`js/pages/`).
 
 ## From the command line
 
@@ -96,6 +98,11 @@ python -m reports.schedule create --every 30   # without --every: nightly at 02:
 
 python -m batch.worker
 python -m batch.start --count 1000 --at-once 100
+
+python -m training.worker
+python -m training.start --spoiled 100     # a section of the data is far off: the run finds it and goes back
+.venv-gpu/bin/python -m training.worker --gpu    # with a graphics card: see docs/TRAINING.md for the environment
+python -m training.start --real --junk 300      # a LoRA on a language model; 12 answers are junk
 
 bin/temporal workflow show -w <payroll id> --codec-endpoint http://localhost:8400/codec   # read an encrypted process
 ```

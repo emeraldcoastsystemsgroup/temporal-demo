@@ -43,6 +43,8 @@ async def test_waiting_for_a_button_times_out() -> None:
         (["python", "-m", "business.worker", "--role", "finance", "--name", "f1"], "finance"),
         (["python", "-m", "business.worker", "--role", "general"], None),
         (["python", "-m", "script.attach", "script.release:release", "--name", "s1-1"], "script"),
+        (["python", "-m", "training.worker", "--name", "tr1"], "training"),
+        (["/x/.venv-gpu/bin/python", "-u", "-m", "training.worker", "--gpu", "--name", "g1"], "training-gpu"),
         (["bash", "-c", "python -m tour.worker"], None),
     ],
 )
@@ -138,12 +140,14 @@ async def test_each_page_lists_its_own_questions(monkeypatch) -> None:  # type: 
 
     catalogue = SimpleNamespace(catalog={scenario.key: scenario for scenario in CATALOG})
     monkeypatch.setattr(app.state, "scenarios", catalogue, raising=False)
-    pages = [await scenarios(page) for page in ("", "business", "integrations", "distributed")]
-    first, business, integrations, distributed = pages
+    pages = [await scenarios(page) for page in ("", "business", "integrations", "distributed", "training")]
+    first, business, integrations, distributed, training = pages
     assert "sale" not in {scenario["key"] for scenario in first}
     assert [scenario["key"] for scenario in business][:3] == ["sale", "onboarding", "subscription"]
     assert integrations[0]["key"] == "ticket"
     assert {"split", "power", "rush"} <= {scenario["key"] for scenario in distributed}
+    keys = ["train-found", "train-corrected", "train-named", "train-crash"]
+    assert [scenario["key"] for scenario in training] == keys
     assert sum(map(len, pages)) == len(CATALOG)
 
 

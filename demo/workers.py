@@ -21,6 +21,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from agent.models import needs_library
+from blocks.settings import setting
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
@@ -44,6 +45,8 @@ COMMANDS = {
     "live-order": ["live.worker", "--program", "order"],
     "live-release": ["live.worker", "--program", "release"],
     "live-incident": ["live.worker", "--program", "incident"],
+    "training": ["training.worker"],
+    "training-gpu": ["training.worker", "--gpu"],
     "ledger": ["services", "ledger", "--socket", "services/state/ledger.sock"],
     "partner": ["services", "partner", "--socket", "services/state/partner.sock"],
 }
@@ -74,10 +77,19 @@ NAME_PREFIX = {
     "live-order": "live",
     "live-release": "rel",
     "live-incident": "inc",
+    "training": "tr",
+    "training-gpu": "g",
     "ledger": "ledger-",
     "partner": "partner-",
 }
 """How each kind's workers are named: w1, w2 for orders; a1 for the agent; v2-1 for version 2 of the invoices."""
+
+OWN_PYTHON = {"training-gpu": ("TRAINING_PYTHON", ".venv-gpu/bin/python")}
+"""Kinds that need another Python than the dashboard's: the setting that names it, and where it is otherwise.
+
+The worker that trains a language model needs ``torch`` for this computer's graphics card, which the project's own
+environment does not have. ``docs/TRAINING.md`` says how to make one that does.
+"""
 
 CONSOLE_LINES = 400
 """How many console lines the dashboard keeps."""
@@ -126,13 +138,30 @@ def _cmdline(pid: int) -> list[str] | None:
     return [part.decode(errors="replace") for part in raw.split(b"\0") if part]
 
 
+def python_for(kind: str) -> str:
+    """Say which Python runs a kind of worker.
+
+    Args:
+        kind: The kind of worker.
+
+    Returns:
+        The path of the Python: the dashboard's own, unless the kind needs another.
+    """
+    if kind not in OWN_PYTHON:
+        return sys.executable
+    name, usual = OWN_PYTHON[kind]
+    return setting(name) or str(PROJECT_ROOT / usual)
+
+
 def _worker_kind(argv: list[str]) -> str | None:
     """Which kind of worker a command line runs, if it runs one."""
     if any(word.endswith("agent/cline/serve.mjs") for word in argv):
         return "library"  # ``python -m agent.library`` becomes this program
     if "-m" not in argv or "python" not in Path(argv[0]).name:
         return None
-    return next((kind for kind, words in COMMANDS.items() if set(words) <= set(argv)), None)
+    kinds = [kind for kind, words in COMMANDS.items() if set(words) <= set(argv)]
+    # The kind with the most words is the exact one: a training worker with ``--gpu`` is not a plain training worker.
+    return max(kinds, key=lambda kind: len(COMMANDS[kind]), default=None)
 
 
 class WorkerPool:
@@ -177,15 +206,18 @@ class WorkerPool:
             The new worker.
 
         Raises:
-            ValueError: There is no such kind.
+            ValueError: There is no such kind, or the Python it needs is not on this computer.
         """
         if kind not in COMMANDS:
             raise ValueError(f"unknown worker kind {kind!r}")
+        python = python_for(kind)
+        if not Path(python).exists():
+            raise ValueError(f"a {kind} worker needs the Python at {python}, which is not there")
         taken = {worker.name for worker in self.live()}
         if name is None:
             prefix = NAME_PREFIX[kind]
             name = next(f"{prefix}{number}" for number in range(1, 1000) if f"{prefix}{number}" not in taken)
-        argv = [sys.executable, "-u", "-m", *COMMANDS[kind], "--name", name, "--grace", "10"]
+        argv = [python, "-u", "-m", *COMMANDS[kind], "--name", name, "--grace", "10"]
         process = subprocess.Popen(
             argv,
             cwd=PROJECT_ROOT,

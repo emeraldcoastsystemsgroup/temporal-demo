@@ -26,7 +26,7 @@ from .timeline import Event, Node, Opener, is_encrypted, summarise, timeline
 PREFIXES = (
     *("order-", "purchase-", "contract-", "post-", "chat-", "invoice-", "payroll-", "report-", "batch-"),
     *("sale-", "customer-", "subscription-", "trial-", "n8n-", "script-", "live-"),
-    *("release-", "incident-"),
+    *("release-", "incident-", "training-"),
 )
 """How the demo's own workflow ids start. Load-test orders and statements are left out: there are many."""
 

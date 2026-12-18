@@ -638,19 +638,27 @@ process-list tbody tr.active {
   background: var(--accent-soft);
 }
 
-/* What each system holds */
-system-facts section + section {
+/* What each system holds, and what a training run and its table hold */
+system-facts section + section,
+training-facts section + section {
   margin-top: 10px;
   padding-top: 10px;
   border-top: 1px solid var(--line-soft);
 }
-system-facts .fact {
+system-facts .fact,
+training-facts .fact {
   display: flex;
   justify-content: space-between;
   align-items: start;
   gap: 10px;
   padding: 3px 0;
   font-size: 13px;
+}
+training-facts section > p {
+  margin: 6px 0 0;
+}
+training-facts .fact + .label {
+  margin-top: 10px;
 }
 
 /* Workers */

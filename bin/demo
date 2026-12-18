@@ -88,6 +88,7 @@ Everything is running. These open in your browser:
   Business processes    $page/business
   Distributed systems   $page/distributed
   Integrations          $page/integrations
+  Training              $page/training
   Agent chat            $page/chat
   Performance           $page/performance
   Process monitor       $page/watch

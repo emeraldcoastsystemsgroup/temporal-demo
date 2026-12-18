@@ -42,6 +42,11 @@ one, every system is asked what it holds, and the records have to agree.
 Seven were added later: a split network, a power cut of the database, and five for the ticket system. All 23 passed on the
 workstation below, in 5 min 33 s. They have not been run on the clean machine.
 
+Four more came with the training page, on 18 December 2026: `train-found`, `train-corrected`, `train-named` and
+`train-crash`. All four passed on the workstation below, with the language model on its graphics card (70 to 134 s
+each) and with the small trainer (17 to 40 s each). They are not part of `./bin/demo test`, and have not been run on
+the clean machine. [What each one measured](TRAINING.md#on-the-page).
+
 ## By hand on that machine
 
 With a local model (Qwen3.6 35B, served by vLLM) for the chat:
@@ -62,9 +67,11 @@ With a local model (Qwen3.6 35B, served by vLLM) for the chat:
 |---|---|---|---|
 | A workstation with all the agent harnesses installed (ARM64, 20 processors) | 1,008 | 0 | 0 |
 | The clean machine | 776 | 66 | 0 |
+| The same workstation on 18 December 2026, with the training page | 1,097 | 5 | 0 |
 
 On the clean machine the skipped tests are those of the Codex, Cline and Antigravity harnesses: separate programs that
-setup does not install.
+setup does not install. The five skipped on 18 December are the tests of the trainer of a language model, which the
+project's own Python cannot run; in a Python with `torch` on that workstation all five passed.
 
 What the tests cover, beyond each page's and each step's own:
 

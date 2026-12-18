@@ -26,6 +26,8 @@ const KINDS = {
   finance: "Finance worker",
   ledger: "Finance system",
   script: "Script worker",
+  training: "Training: the workflow",
+  "training-gpu": "Training: the graphics card",
 };
 
 /** Whether a panel with these limits shows something of this name. */

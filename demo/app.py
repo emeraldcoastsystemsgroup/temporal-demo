@@ -1,4 +1,4 @@
-"""The demo's web server: a JSON API over the cluster, the workers and the demonstrations, plus eight pages.
+"""The demo's web server: a JSON API over the cluster, the workers and the demonstrations, plus nine pages.
 
     python -m demo                 then open http://127.0.0.1:8400
 
@@ -8,6 +8,7 @@ Pages:
     /business                       business processes across microservices in Kubernetes, and their failures
     /distributed                    faults below the programs, and queues under load
     /integrations                   a real ticket system attached to Temporal, and what other products could do
+    /training                       a model's training run that goes back past bad data, and forward again
     /chat?view=<inside|outside>&id=<conversation id>    the agent chat, with each turn's steps, context and live output
     /performance?view=<inside|outside>&id=<conversation id>&number=<post>    where an answer's time went, and how
                                     another model does with the same inputs
@@ -33,6 +34,7 @@ API:
     /api/performance/...                   times, outcomes and models compared: see ``performance_api.py``
     /api/products/...                      the products that can be attached: see ``products_api.py``
     /api/providers/...                     the settings of the providers of models: see ``providers_api.py``
+    /api/training/...                      what a training run and its table hold: see ``training_api.py``
     /codec/...                             decrypts payloads for Temporal's Web UI: see ``codec_api.py``
 
 Author: Roger Murphy <roger.murphy@emeraldcoastsystemsgroup.com>
@@ -67,9 +69,20 @@ import releases.shared
 import reports.shared
 import script.attach
 import tickets.shared
+import training.shared
 from tour.shared import CARRIER_DOWN, STATE_DIR, TASK_QUEUE, WEB_UI, connect
 
-from . import chat_api, codec_api, live_api, observe, performance_api, products_api, providers_api, systems_api
+from . import (
+    chat_api,
+    codec_api,
+    live_api,
+    observe,
+    performance_api,
+    products_api,
+    providers_api,
+    systems_api,
+    training_api,
+)
 from .live import LiveDesk
 from .scenarios import Scenarios
 from .stories import STORIES
@@ -95,6 +108,8 @@ QUEUES = (
     n8n.shared.TASK_QUEUE,
     script.attach.TASK_QUEUE,
     tickets.shared.QUEUE,
+    training.shared.TASK_QUEUE,
+    training.shared.GPU_TASK_QUEUE,
     *busy.shared.QUEUES.values(),
     *(program.queue for program in live.shared.PROGRAMS.values()),
 )
@@ -134,6 +149,7 @@ app.include_router(performance_api.router)
 app.include_router(products_api.router)
 app.include_router(providers_api.router)
 app.include_router(systems_api.router)
+app.include_router(training_api.router)
 WEB_UI_ORIGINS = {WEB_UI, WEB_UI.replace("localhost", "127.0.0.1")}
 """Temporal's Web UI, another origin, whose pages call the codec routes from the browser."""
 
@@ -273,6 +289,12 @@ async def distributed_page() -> FileResponse:
 async def integrations_page() -> FileResponse:
     """Serve the integrations page."""
     return FileResponse(STATIC / "integrations.html")
+
+
+@app.get("/training", include_in_schema=False)
+async def training_page() -> FileResponse:
+    """Serve the training page."""
+    return FileResponse(STATIC / "training.html")
 
 
 @app.get("/chat", include_in_schema=False)

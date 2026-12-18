@@ -50,7 +50,7 @@ class Scenario:
     body: Callable[[Stage, Run, dict[str, Any]], Awaitable[None]] = field(repr=False)
     group: str = ""
     page: str = ""
-    """The page that lists it: empty for the first one, else ``business``, ``distributed`` or ``integrations``."""
+    """The page that lists it: empty for the first one, else the page's name, such as ``business`` or ``training``."""
 
     def as_dict(self) -> dict[str, Any]:
         """Convert to plain data for JSON, without the function."""

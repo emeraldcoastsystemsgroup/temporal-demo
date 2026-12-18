@@ -195,6 +195,13 @@ def write(found: dict[str, Found], kept: dict[str, str]) -> str:
         if not product.key_file:
             lines += ["", f"# {product.name}. Its key is sent as: {product.sign_in}"]
             lines += [_line(name, kept.get(name) or "") for name in (f"{product.prefix}_URL", f"{product.prefix}_KEY")]
+    lines += [
+        "",
+        "# " + "-" * 89 + " the training page",
+        "# The Python that trains a language model on the graphics card: one with torch, transformers and peft.",
+        "# Empty: .venv-gpu/bin/python in this folder. Without one, the page trains with the small trainer",
+        _line("TRAINING_PYTHON", kept.get("TRAINING_PYTHON", "")),
+    ]
     written = {line.partition("=")[0] for line in lines if not line.startswith("#")}
     if others := sorted(kept.keys() - written):
         lines += ["", "# Set by hand, or with the form on the chat page", *(_line(name, kept[name]) for name in others)]

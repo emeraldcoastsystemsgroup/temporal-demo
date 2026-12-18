@@ -1,5 +1,6 @@
 # Python
 .venv/
+.venv-gpu/
 __pycache__/
 *.egg-info/
 .mypy_cache/

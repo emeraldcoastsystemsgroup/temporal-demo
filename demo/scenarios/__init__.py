@@ -10,7 +10,7 @@ Decisions by a person are not taken here: a waiting workflow shows its own butto
 
 Modules: ``base`` is what every demonstration is made of. ``orders``, ``processes``, ``agent`` and ``platform`` hold
 the first page's scripts; ``business``, ``failures``, ``attached`` and ``pods`` hold the business page's;
-``distributed`` and ``tickets`` hold those of the pages with their names. This one is the catalogue.
+``distributed``, ``tickets`` and ``training`` hold those of the pages with their names. This one is the catalogue.
 
 Author: Roger Murphy <roger.murphy@emeraldcoastsystemsgroup.com>
 Version: 1.0.0
@@ -27,7 +27,7 @@ from temporalio.client import Client
 from purchase.shared import AUTO_APPROVE_LIMIT
 
 from ..workers import WorkerPool
-from . import agent, attached, business, distributed, failures, orders, platform, pods, processes, tickets
+from . import agent, attached, business, distributed, failures, orders, platform, pods, processes, tickets, training
 from .base import Button, Run, Scenario, Stage
 
 __all__ = ["Button", "Run", "Scenario", "Scenarios", "Stage"]
@@ -50,6 +50,9 @@ BELOW, LOAD = "When the ground moves", "When many want something at once"
 
 TICKETS, PRODUCTS = "A ticket system, attached", "Any other product"
 """The headings of the integrations page."""
+
+DATA, MACHINE = "When the data is wrong", "When the machine fails"
+"""The headings of the training page."""
 
 CATALOG = [
     Scenario("happy", "What does a process look like on Temporal?",
@@ -192,6 +195,22 @@ CATALOG = [
              [Button("Read Jira", {"product": "jira"}), Button("GitHub", {"product": "github"}),
               Button("PagerDuty", {"product": "pagerduty"}), Button("Argo Workflows", {"product": "argo"})],
              tickets.describe, PRODUCTS, "integrations"),
+    Scenario("train-found", "Can a training run find bad data by itself?",
+             "What is far off, yes. A step looks at its rows before it learns from them, and leaves a bad section "
+             "out.",
+             [Button("A section that is far off"), Button("One that is a little wrong", {"fault": "mild"})],
+             training.found, DATA, "training"),
+    Scenario("train-corrected", "What if the data is corrected in the middle of a run?",
+             "The table gets a new version. The run goes back to the last checkpoint before the first changed row, "
+             "and no further.",
+             [Button("Correct 12 rows while it trains")], training.corrected, DATA, "training"),
+    Scenario("train-named", "What if rows must come out that no loss can see?",
+             "A person names them. The run drops every checkpoint that was built on them, and trains on without "
+             "them.",
+             [Button("Take 24 rows out while it trains")], training.named, DATA, "training"),
+    Scenario("train-crash", "What if the machine that trains dies?",
+             "The next worker trains the steps since the last checkpoint again. The adapter is the same.",
+             [Button("Kill the trainer in the middle")], training.crashed, MACHINE, "training"),
 ]  # fmt: skip
 """The demonstrations, in the order the pages list them."""
 

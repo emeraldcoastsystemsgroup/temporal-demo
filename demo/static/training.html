@@ -1,0 +1,66 @@
+<!doctype html>
+<!--
+  Training: a model's training run that finds bad data, takes up corrected data, takes rows out and survives its trainer.
+
+  Author: Roger Murphy <roger.murphy@emeraldcoastsystemsgroup.com>
+  Version: 1.0.0
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Training</title>
+    <link rel="stylesheet" href="/static/css/app.css" />
+    <script type="module" src="/static/js/pages/training.js"></script>
+  </head>
+  <body>
+    <header class="header">
+      <div class="title">
+        <h1>Training</h1>
+        <span>A model's adapter, trained from a Delta Lake table: going back past bad data, and forward again</span>
+      </div>
+      <status-bar plain></status-bar>
+    </header>
+    <page-nav></page-nav>
+
+    <main class="layout">
+      <section class="panel">
+        <header>
+          <h2>Questions</h2>
+          <span class="small muted">each one trains for real</span>
+        </header>
+        <question-list page="training"></question-list>
+      </section>
+
+      <div class="stack">
+        <section class="panel">
+          <header><h2>Demonstration</h2></header>
+          <div class="body"><run-log></run-log></div>
+        </section>
+        <section class="panel">
+          <header><h2>Process</h2></header>
+          <div class="body"><process-view></process-view></div>
+        </section>
+      </div>
+
+      <div class="stack side">
+        <section class="panel">
+          <header>
+            <h2>Who holds what?</h2>
+            <span class="small muted">the table, and the run</span>
+          </header>
+          <div class="body"><training-facts></training-facts></div>
+        </section>
+        <section class="panel">
+          <header>
+            <h2>Who trains?</h2>
+            <span class="small muted">on this computer</span>
+          </header>
+          <div class="body">
+            <worker-panel kinds="training,training-gpu" queues="training,training-gpu"></worker-panel>
+          </div>
+        </section>
+      </div>
+    </main>
+  </body>
+</html>

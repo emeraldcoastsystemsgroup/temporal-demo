@@ -5,7 +5,8 @@ Press a button, kill a server in the middle of a payment, and watch the order fi
 This is a complete, running [Temporal](https://temporal.io) application with pages that show what it does: 15
 demonstrations that each answer one question a team asks about Temporal, three business processes across seven
 services in Kubernetes, network splits and power cuts with the records checked afterwards, a ticket system that
-repairs the shop, a program whose running line is lit while you edit it, and an AI agent whose work survives a crash. Nothing on the pages is played back. Real worker processes run against a multi-service Temporal Service in
+repairs the shop, a model's training run that goes back past bad data, a program whose running line is lit while you
+edit it, and an AI agent whose work survives a crash. Nothing on the pages is played back. Real worker processes run against a multi-service Temporal Service in
 Docker, and the buttons really kill them.
 
 [![A worker is killed in the middle of a payment, and the order finishes](docs/tour.webp)](docs/DEMONSTRATIONS.md)
@@ -107,6 +108,16 @@ from the ticket, repairs the shop and closes it. The connector reads a product's
 operation of Gitea, Jira, GitHub, PagerDuty or Argo Workflows is a step, without code for each.
 [How it is attached, and what happens when webhooks get lost](docs/INTEGRATIONS.md)
 
+### Training: a run that goes back past bad data
+
+![A training run that went back when its data was corrected, with the table and the run's record beside it](docs/training.webp)
+
+A LoRA adapter for a language model, trained from a Delta Lake table with a checkpoint every few steps. Put junk into
+the data, correct the table in the middle of the run, take rows out that it has trained on, kill the trainer: the run
+goes back to the last checkpoint that never saw the rows, trains on, and ends on the same adapter, to the last bit, as
+a run that never had the problem. On a computer without a graphics card a small trainer takes the same steps.
+[What the table keeps, what the run adds, and what was measured](docs/TRAINING.md)
+
 ### Agent chat: an agent that survives a crash
 
 ![The agent asks before it places an order](docs/agent-chat.webp)
@@ -136,6 +147,7 @@ has. [How to reuse it](docs/DEVELOPMENT.md#reusable-pieces)
 | Business processes | http://localhost:8400/business |
 | Distributed systems | http://localhost:8400/distributed |
 | Integrations | http://localhost:8400/integrations |
+| Training | http://localhost:8400/training |
 | Agent chat | http://localhost:8400/chat |
 | Performance | http://localhost:8400/performance |
 | Process monitor | http://localhost:8400/watch (`?id=<workflow id>` opens one process) |
@@ -145,7 +157,8 @@ has. [How to reuse it](docs/DEVELOPMENT.md#reusable-pieces)
 
 ### What is real, and what is pretend
 
-Temporal, Kubernetes, PostgreSQL, n8n, the ticket system, the agent, the workers and every crash are real. The bank, the warehouse, the
+Temporal, Kubernetes, PostgreSQL, n8n, the ticket system, the agent, the Delta Lake table, the model that is trained,
+the workers and every crash are real. The bank, the warehouse, the
 carrier and the other companies' systems are small services written for this project: they answer over HTTP, keep their
 own databases and can be told to misbehave. No money moves and no email is sent.
 
@@ -218,6 +231,7 @@ The pages listen on 127.0.0.1 only. They answer only at `localhost` or `127.0.0.
 | [Integrations](docs/INTEGRATIONS.md) | Tickets worked on by a workflow, and the connector that reads a product's own API description |
 | [The agent chat](docs/AGENT.md) | The two views, the hooks, the sandbox, the harnesses and the models |
 | [Performance](docs/PERFORMANCE.md) | Where the time goes, comparing models, choosing the default |
+| [A training run that can go back](docs/TRAINING.md) | A LoRA on a small language model, trained from a Delta Lake table with checkpoints: what the table keeps, what the run adds, the page, and what was measured |
 | [Working on the code](docs/DEVELOPMENT.md) | Every folder, the reusable pieces, the commands, the conventions and the checks |
 | [When something looks wrong](docs/TROUBLESHOOTING.md) | What you see, why, and what to do |
 | [What has been checked](docs/VALIDATION.md) | Every check, the machine it ran on, and its result |
