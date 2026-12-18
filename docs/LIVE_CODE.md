@@ -9,9 +9,9 @@ Save a change to the file and the page starts a worker with the new code; the ru
 
 | Program | What it does | Buttons |
 |---|---|---|
-| `live/order.py` | Charge, reserve, a person's approval for large orders, ship | **Order $120**, **Order $5,000**, **Switch the carrier off** |
-| `live/release.py` | A release of the checkout service: test it, a model's advice, a person's yes, deploy, check production, take it back if it fails | **Release a small fix**, **Release sales tax (1.5.0)** |
-| `live/incident.py` | An incident: collect the evidence, a model's advice, plain checks on that advice, a person's yes, the fix, the proof | **Ship a bad release by hand**, **Jam the database connections** |
+| `python/live/order.py` | Charge, reserve, a person's approval for large orders, ship | **Order $120**, **Order $5,000**, **Switch the carrier off** |
+| `python/live/release.py` | A release of the checkout service: test it, a model's advice, a person's yes, deploy, check production, take it back if it fails | **Release a small fix**, **Release sales tax (1.5.0)** |
+| `python/live/incident.py` | An incident: collect the evidence, a model's advice, plain checks on that advice, a person's yes, the fix, the proof | **Ship a bad release by hand**, **Jam the database connections** |
 
 Every program also has **Kill the worker**, **Start a worker** and **Add a bug**. `/?program=release` and
 `/?program=incident` open a program directly.
@@ -20,8 +20,8 @@ Every program also has **Kill the worker**, **Start a worker** and **Add a bug**
   namespace `shop` (`k3s/shop.yaml`). The page's account there may look at that namespace and change that one
   deployment, nothing else.
 * **The model only advises.** It gets two lists, the log and the releases, and answers in a fixed shape. It has no
-  account and no tools. Plain code checks its advice (`live/advice.py`), and a person decides. Without the model, the
-  programs go on without advice.
+  account and no tools. Plain code checks its advice (`python/live/advice.py`), and a person decides. Without the model,
+  the programs go on without advice.
 * **The Customers row** comes from a test order that the page places twice a second, so the chart shows how long
   customers had errors.
 

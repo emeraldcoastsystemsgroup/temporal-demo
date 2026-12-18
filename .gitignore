@@ -9,6 +9,7 @@ __pycache__/
 
 # Local state of the pretend outside systems, and the demo's encryption key
 */state/
+python/*/state/
 
 # The Temporal CLI binary (downloaded by setup; 117 MB)
 bin/temporal
@@ -21,8 +22,8 @@ bin/opencode
 
 # The training workflow in TypeScript: what npm installs, and what tsc builds from src/
 node_modules/
-training/typescript/lib/
+typescript/training/lib/
 
 # The training workflow in Java: what Gradle builds from src/, and what it keeps for itself
-training/java/build/
-training/java/.gradle/
+java/training/build/
+java/training/.gradle/

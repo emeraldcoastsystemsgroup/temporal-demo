@@ -7,7 +7,7 @@
 http://127.0.0.1:8400/chat is a chat with an agent that writes and runs programs and works with the demonstration's
 order system. The agent is a harness that already exists, unchanged: [OpenCode](https://opencode.ai), which comes with
 the project, or Codex, Cline or Antigravity when they are installed. Temporal is put around its loop. With OpenCode
-that is done with the harness's own hooks, in one file: `agent/opencode/plugins/temporal.ts`.
+that is done with the harness's own hooks, in one file: `python/agent/opencode/plugins/temporal.ts`.
 
 The harness goes round a loop: send the context to the model, run the tools the model asks for, add what came back
 to the context, and again, until the model asks for no more tools. One round is an **agentic turn**. The switch above
@@ -42,7 +42,7 @@ Things to try:
   repeated.
 * **Take the model down**, post, wait, and **Bring the model back**. From inside, Temporal retries the turn for as long
   as its policy says. From outside, the harness retries by itself inside the one activity, as its own settings say
-  (Codex and Cline: four tries, `agent/programs.py`); when it gives up, the post ends with an error.
+  (Codex and Cline: four tries, `python/agent/programs.py`); when it gives up, the post ends with an error.
 * **Stop** a post that takes too long. From inside, the post's workflow is cancelled; from outside, an update stops
   the post's activity and the conversation's workflow goes on. Either way the last step tells the harness to let go,
   and the conversation takes the next post.
@@ -79,16 +79,17 @@ OpenCode calls `http.request` before each call to the model and `http.response` 
 | Antigravity | The same | No |
 
 Codex, Cline and Antigravity have no hook that can hold a model call for as long as Temporal wants. But each can be told
-where its model is, and here that is the gateway (`agent/gateway.py`). So the gateway does what the hooks do: it holds
-the call until Temporal starts the next turn, sends it, records the context and the answer, and hands errors to
+where its model is, and here that is the gateway (`python/agent/gateway.py`). So the gateway does what the hooks do: it
+holds the call until Temporal starts the next turn, sends it, records the context and the answer, and hands errors to
 Temporal. Each program speaks its own dialect to a model: chat completions, OpenAI's responses, or Google's
-`generateContent`. The gateway translates (`agent/dialects.py`), so every harness works with every model in the list.
+`generateContent`. The gateway translates (`python/agent/dialects.py`), so every harness works with every model in the
+list.
 
 The harnesses do not know of each other. When another one goes on with a conversation, its first post starts with what
 was said before. Cline cannot resume a conversation without its own screen, so it gets that with every post.
 
-A new harness that is a program needs one class in `agent/programs.py`: how it is started, how it is told where the
-model is, and how to find its own id for the conversation in what it prints.
+A new harness that is a program needs one class in `python/agent/programs.py`: how it is started, how it is told where
+the model is, and how to find its own id for the conversation in what it prints.
 
 ## The list of conversations
 
@@ -99,11 +100,11 @@ conversations longer would write them to a database of its own.
 
 ## Workspaces
 
-Every conversation has one folder, `agent/state/work/<view>-<conversation>`, made with its first post. It is the
+Every conversation has one folder, `python/agent/state/work/<view>-<conversation>`, made with its first post. It is the
 agent's working directory, whichever harness answers, so a file that one made is there for the next.
 
 * The file tools refuse any path outside it.
-* The shell (`agent/box/shell`) shows the agent only this workspace, and what it writes to `/tmp` goes there too.
+* The shell (`python/agent/box/shell`) shows the agent only this workspace, and what it writes to `/tmp` goes there too.
 
 ## The sandbox
 
@@ -149,10 +150,11 @@ same input, how long it took and what it cost.
 
 The providers, their fields, their models and the prices come from [`@cline/llms`](https://github.com/cline/cline), the
 library Cline itself calls models with (Apache-2.0). It is part of the installed Cline, and this project reads it from
-there, so a newer Cline brings newer models. With Cline 3.0.74 there are 232 providers. `agent/providers.toml` names 26
-that speak the chat-completions API; the gateway calls those directly, with or without Cline. The library calls the
-others: `agent/cline/serve.mjs` offers them over the same API on port 8420, to this computer only. It passes a
-provider's refusal on as it came and never tries again by itself, because the Workflow does, where the history shows it.
+there, so a newer Cline brings newer models. With Cline 3.0.74 there are 232 providers. `python/agent/providers.toml`
+names 26 that speak the chat-completions API; the gateway calls those directly, with or without Cline. The library calls
+the others: `python/agent/cline/serve.mjs` offers them over the same API on port 8420, to this computer only. It passes
+a provider's refusal on as it came and never tries again by itself, because the Workflow does, where the history shows
+it.
 
 Everything is kept in one file, `.env`. `.env.example` lists every setting of the 26. The quickest way to make one is
 from keys you already have:
@@ -162,10 +164,10 @@ source .venv/bin/activate
 python -m tools.make_env --from ~/another-project/.env      # more than one --from is fine
 ```
 
-It knows 26 providers by the names their keys usually have (`agent/providers.toml`), asks each one a tiny question and
-switches on the models that answered. A provider that refused stays in the file with the reason. Model servers on this
-computer are found without a key. No key is printed, and only its own provider gets it. Running it again keeps what you
-changed.
+It knows 26 providers by the names their keys usually have (`python/agent/providers.toml`), asks each one a tiny
+question and switches on the models that answered. A provider that refused stays in the file with the reason. Model
+servers on this computer are found without a key. No key is printed, and only its own provider gets it. Running it again
+keeps what you changed.
 
 | Setting | Meaning |
 |---|---|
@@ -186,5 +188,5 @@ run on this computer is sent the whole context.
 Temporal stores at most 2 MB in one value and 50 MB in one workflow's history, by default
 ([limits](https://docs.temporal.io/self-hosted-guide/defaults)). A context only grows, so a long conversation with a
 model that reads a large context can pass the first: a turn whose record would be larger than 2 MB ends with that
-reason, and is not retried (`agent/activities.py`, `fits`). From inside, each turn of a post stores its whole context,
-so a post of many long turns comes nearer the history's limit than one from outside.
+reason, and is not retried (`python/agent/activities.py`, `fits`). From inside, each turn of a post stores its whole
+context, so a post of many long turns comes nearer the history's limit than one from outside.

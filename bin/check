@@ -14,7 +14,7 @@ cd "$here"
 bash -n bin/demo bin/setup bin/check bin/cluster bin/k3s .githooks/pre-push
 .venv/bin/pytest "$@"
 if command -v npx >/dev/null; then
-  npx --yes prettier@3.6.2 --check 'demo/static/**/*.{js,css}' 'n8n/*.cjs' 'agent/cline/*.mjs' 'agent/opencode/plugins/*.ts' 'tests/engine/*.cjs' 'training/typescript/src/*.ts'
+  npx --yes prettier@3.6.2 --check 'demo/static/**/*.{js,css}' 'python/n8n/*.cjs' 'python/agent/cline/*.mjs' 'python/agent/opencode/plugins/*.ts' 'tests/engine/*.cjs' 'typescript/training/src/*.ts'
 else
   echo 'JavaScript formatting check needs Node.js and npx.' >&2
   exit 1

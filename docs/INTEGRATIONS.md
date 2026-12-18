@@ -23,8 +23,8 @@ comment. The same workflow then repairs the shop, tests it, reports, and closes 
 
 ## One connector for every product
 
-Most products describe their API in a file (OpenAPI, also called Swagger). `connect/` reads it, and every operation in
-it is a step that a workflow can use by its name:
+Most products describe their API in a file (OpenAPI, also called Swagger). `python/connect/` reads it, and every
+operation in it is a step that a workflow can use by its name:
 
 ```python
 await use(
@@ -37,8 +37,8 @@ await use(
 ```
 
 There is no list of operations in the code and nothing is generated. One activity carries out all of them
-(`@activity.defn(dynamic=True)` in `connect/call.py`), and each appears under its own name in the history and the Web
-UI. `keep` names the parts of the answer that go into the history; the rest stays out of it.
+(`@activity.defn(dynamic=True)` in `python/connect/call.py`), and each appears under its own name in the history and the
+Web UI. `keep` names the parts of the answer that go into the history; the rest stays out of it.
 
 **To connect a product**, put its address and its key into `.env` and start the demonstration again:
 
@@ -47,10 +47,10 @@ JIRA_URL=https://your-company.atlassian.net
 JIRA_KEY=...        # for Jira: base64 of "email:api token"
 ```
 
-Six are listed in `connect/products.toml`: Gitea, Jira, Jira Service Management, GitHub, PagerDuty and Argo Workflows.
-Another one is five lines there: its name, its address, where its description is, and what its `Authorization` header
-looks like. Only Gitea is run here. For the others the description has been read and no request has been sent, because
-that needs your account.
+Six are listed in `python/connect/products.toml`: Gitea, Jira, Jira Service Management, GitHub, PagerDuty and Argo
+Workflows. Another one is five lines there: its name, its address, where its description is, and what its
+`Authorization` header looks like. Only Gitea is run here. For the others the description has been read and no request
+has been sent, because that needs your account.
 
 ## Doing it once
 
@@ -92,12 +92,12 @@ comment has to begin with one of the choices, or with "yes" for the first. The m
 
 | File | What it does |
 |---|---|
-| `connect/describe.py` | Reads a product's description of its API |
-| `connect/call.py` | The one activity that carries out every operation |
-| `connect/hooks.py` | Opens a signed webhook |
-| `tickets/workflow.py` | The ticket's workflow, and the sweep |
-| `tickets/door.py` | From a webhook to a workflow |
-| `tickets/attach.py` | Prepares the ticket system: people, project, labels, webhook, schedule |
+| `python/connect/describe.py` | Reads a product's description of its API |
+| `python/connect/call.py` | The one activity that carries out every operation |
+| `python/connect/hooks.py` | Opens a signed webhook |
+| `python/tickets/workflow.py` | The ticket's workflow, and the sweep |
+| `python/tickets/door.py` | From a webhook to a workflow |
+| `python/tickets/attach.py` | Prepares the ticket system: people, project, labels, webhook, schedule |
 | `k3s/tickets.yaml` | The ticket system in Kubernetes |
 
 For a workflow tool that has no such description, see how Temporal is attached to n8n in

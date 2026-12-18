@@ -1,7 +1,7 @@
 """Build ``.env`` from keys you already have: ``python -m tools.make_env --from ~/other-project/.env``.
 
-It looks in each file you name for the keys of the providers in ``agent/providers.toml``, asks every provider one tiny
-question, and writes down what answered. A provider that refuses stays in the file, switched off, with its reason.
+It looks in each file you name for the keys of the providers in ``python/agent/providers.toml``, asks every provider one
+tiny question, and writes down what answered. A provider that refuses stays in the file, switched off, with its reason.
 Servers on this computer are found by themselves. No key is ever printed, and only its own provider gets it.
 
 What you have changed in ``.env`` stays, unless you say ``--fresh``. ``--example`` writes ``.env.example`` instead.
@@ -144,7 +144,7 @@ def _called(served: str, origin: str) -> str:
 
 
 def _asked() -> list[Provider]:
-    """List the providers this file asks and describes: those of ``agent/providers.toml``."""
+    """List the providers this file asks and describes: those of ``python/agent/providers.toml``."""
     return [provider for provider in providers() if not provider.through_library]
 
 
@@ -182,7 +182,7 @@ def write(found: dict[str, Found], kept: dict[str, str]) -> str:
         "",
         "# " + "-" * 96 + " the models",
         "# A provider is used when it has models and, where one is needed, a key. Models stand with commas between",
-        '# them; "as" says what the pages call one. agent/providers.toml has every provider and its address.',
+        '# them; "as" says what the pages call one. python/agent/providers.toml has every provider and its address.',
     ]
     for provider in _asked():
         lines += _provider_lines(provider, found.get(provider.id), kept)

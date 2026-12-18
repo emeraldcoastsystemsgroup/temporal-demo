@@ -196,13 +196,13 @@ The pages listen on 127.0.0.1 only. They answer only at `localhost` or `127.0.0.
 - **Activities are idempotent.** Each may run more than once; the charge and refund use the order id as an
   idempotency key, the way payment APIs do.
 - **A saga undoes on a cancel too.** A cancelled order releases its stock and refunds its card before it ends as
-  cancelled. `blocks/cancel.py` makes sure of two things: the undo starts only after a running step has stopped, and a
-  step that finishes before it hears of the cancel does not make the order forget it. Once the parcel has gone, a
+  cancelled. `python/blocks/cancel.py` makes sure of two things: the undo starts only after a running step has stopped,
+  and a step that finishes before it hears of the cancel does not make the order forget it. Once the parcel has gone, a
   cancel takes nothing back.
 - **Every step has a timeout and a heartbeat.** A 3-second heartbeat timeout notices a dead worker quickly;
   heartbeats are also how cancellation reaches running code. On Temporal Cloud each heartbeat that reaches the service
   is a billed action, so use a timeout this short only where noticing in seconds is worth it.
-- **Retries are policy, not loops.** One `RetryPolicy` in `blocks/policy.py`, enforced by the service.
+- **Retries are policy, not loops.** One `RetryPolicy` in `python/blocks/policy.py`, enforced by the service.
 - **People answer through updates.** An update returns a result and can be validated, so a refused decision never
   reaches the history.
 - **Business keys are workflow ids.** `order-1042` is both the workflow id and the bank's idempotency key.
@@ -210,7 +210,7 @@ The pages listen on 127.0.0.1 only. They answer only at `localhost` or `127.0.0.
   the payment key, or the one behind the firewall. A queue's backlog shows where the work waits.
 - **Workers shut down gracefully.** On SIGTERM a worker stops polling and gives running steps time to finish; a short
   sticky-queue timeout lets another worker take over a dead worker's cached workflows in 3 s.
-- **Workflow code is checked against real histories before release.** `releases/check.py` does it for a running
+- **Workflow code is checked against real histories before release.** `python/releases/check.py` does it for a running
   process; a build would do it for a sample of them.
 - **Long-lived workflows continue as new.** A conversation and a subscription start a fresh run when Temporal
   suggests it, between two posts or two months, so their histories stay short. One value, such as an agentic turn's
@@ -238,8 +238,8 @@ The pages listen on 127.0.0.1 only. They answer only at `localhost` or `127.0.0.
 | [When something looks wrong](docs/TROUBLESHOOTING.md) | What you see, why, and what to do |
 | [What has been checked](docs/VALIDATION.md) | Every check, the machine it ran on, and its result |
 
-Where to start reading the code: [`tour/workflows.py`](tour/workflows.py) is the order,
-[`blocks/`](blocks) holds the pieces every workflow shares, and
+Where to start reading the code: [`python/tour/workflows.py`](python/tour/workflows.py) is the order,
+[`python/blocks/`](python/blocks) holds the pieces every workflow shares, and
 [`tests/test_histories.py`](tests/test_histories.py) replays recorded histories against the code as it is.
 
 ## Licence

@@ -1,4 +1,4 @@
-/** An engine that runs nodes in a loop, with the same two methods as n8n's, to test n8n/attach.cjs without n8n.
+/** An engine that runs nodes in a loop, with the same two methods as n8n's, to test python/n8n/attach.cjs without n8n.
  *
  * @author Roger Murphy <roger.murphy@emeraldcoastsystemsgroup.com>
  * @version 1.0.0

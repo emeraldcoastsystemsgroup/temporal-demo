@@ -1,12 +1,12 @@
 """The training workflow written in other languages, against the one in Python: the same steps, and the same adapter.
 
-``training/typescript/src/workflows.ts`` holds the workflow in TypeScript, and ``training/java/src/main/java/training``
+``typescript/training/src/workflows.ts`` holds the workflow in TypeScript, and ``java/training/src/main/java/training``
 holds it in Java. Every workflow calls the Python steps, so a run of one and a run of another must end on a checkpoint
 of the same name, which is a hash of its contents.
 
 Each test runs once for each language. A language needs its runtime and its built worker: Node.js, with
-``npm install`` and ``npm run build`` in ``training/typescript``; Java, with ``gradle installDist`` in
-``training/java``. Where either is missing, the tests of that language are skipped and say so.
+``npm install`` and ``npm run build`` in ``typescript/training``; Java, with ``gradle installDist`` in
+``java/training``. Where either is missing, the tests of that language are skipped and say so.
 
 Author: Roger Murphy <roger.murphy@emeraldcoastsystemsgroup.com>
 Version: 1.0.0
@@ -37,8 +37,9 @@ from training.workflows import TrainingWorkflow
 from .chats import until
 from .test_training import OFF, SPOILED, Gate, checkpoint_folder, finished, run_of, training_worker  # noqa: F401
 
-TRAINING = Path(__file__).parent.parent / "training"
-"""The folder that holds the workflow in every language."""
+TYPESCRIPT = Path(__file__).parent.parent / "typescript" / "training"
+JAVA = Path(__file__).parent.parent / "java" / "training"
+"""The folders that hold the workflow in the other languages."""
 
 
 @dataclass(frozen=True)
@@ -67,17 +68,17 @@ class Language:
         return shutil.which(self.program) is None or not self.built.exists()
 
 
-JAVA_BUILT = TRAINING / "java" / "build" / "install" / "training-workflow" / "lib"
+JAVA_BUILT = JAVA / "build" / "install" / "training-workflow" / "lib"
 """Where ``gradle installDist`` puts the worker in Java and the libraries it needs."""
 
 LANGUAGES = [
     Language(
         "typescript",
         "node",
-        TRAINING / "typescript" / "lib" / "worker.js",
-        (str(TRAINING / "typescript" / "lib" / "worker.js"),),
+        TYPESCRIPT / "lib" / "worker.js",
+        (str(TYPESCRIPT / "lib" / "worker.js"),),
         "TRAINING_TS_QUEUE",
-        "needs Node.js, and `npm install` and `npm run build` in training/typescript",
+        "needs Node.js, and `npm install` and `npm run build` in typescript/training",
     ),
     Language(
         "java",
@@ -85,7 +86,7 @@ LANGUAGES = [
         JAVA_BUILT / "training-workflow-1.0.0.jar",
         ("-cp", str(JAVA_BUILT / "*"), "training.TrainingWorker"),
         "TRAINING_JAVA_QUEUE",
-        "needs Java, and `gradle installDist` in training/java",
+        "needs Java, and `gradle installDist` in java/training",
     ),
 ]
 """The languages, each with the way its worker is started."""

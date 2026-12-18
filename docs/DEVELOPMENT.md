@@ -4,27 +4,33 @@
 
 ## What is in the repository
 
+`python/` holds the Python packages with the Temporal work. `java/` and `typescript/` hold the same work in those
+languages; so far that is the training workflow. The pages (`demo/`), the stand-in services (`services/`), the tools
+and the tests are at the top. The project's Python environment has `python/` on its path, so imports and commands have
+no prefix: `from tour.shared import connect`, `python -m tour.worker`.
+
 | Folder | What it is |
 |---|---|
-| `blocks/` | Reusable building blocks: `HumanTask` (a workflow base class that pauses for a person's decision), `Inbox` (messages from other systems, each counted once), `Undo` (a saga's undo steps), standard step settings (timeouts, heartbeat, retry policy, step labels), the worker runner every worker uses, the encryption codec, a heartbeat helper, access to one Kubernetes namespace (`kubernetes.py`), the faults below the programs (`containers.py`), the rule that scales workers (`scaler.py`) and a small locked JSON store |
-| `live/` | The three programs of the Live code page, their steps, the checkout's releases (`shop.py`) and the checks on a model's advice (`advice.py`) |
-| `tour/` | The order process: charge, reserve, a person's approval for large orders, ship, receipt; undo on a "no" or a cancel |
-| `purchase/` | The purchase request: a loop, a branch, a pause for a person, and a loop until the supplier confirms |
-| `pipeline/` | Five existing functions, each wrapped in one line, chained as a durable process |
+| `python/blocks/` | Reusable building blocks: `HumanTask` (a workflow base class that pauses for a person's decision), `Inbox` (messages from other systems, each counted once), `Undo` (a saga's undo steps), standard step settings (timeouts, heartbeat, retry policy, step labels), the worker runner every worker uses, the encryption codec, a heartbeat helper, access to one Kubernetes namespace (`kubernetes.py`), the faults below the programs (`containers.py`), the rule that scales workers (`scaler.py`) and a small locked JSON store |
+| `python/live/` | The three programs of the Live code page, their steps, the checkout's releases (`shop.py`) and the checks on a model's advice (`advice.py`) |
+| `python/tour/` | The order process: charge, reserve, a person's approval for large orders, ship, receipt; undo on a "no" or a cancel |
+| `python/purchase/` | The purchase request: a loop, a branch, a pause for a person, and a loop until the supplier confirms |
+| `python/pipeline/` | Five existing functions, each wrapped in one line, chained as a durable process |
 | `services/` | The seven systems as microservices, each with its own database, the receiver for their messages, and the checkout that the Live code page releases and breaks |
-| `business/` | The three business processes, their steps, and the worker with its three roles |
+| `python/business/` | The three business processes, their steps, and the worker with its three roles |
 | `k3s/`, `bin/k3s` | The Kubernetes cluster, the YAML for the services, the workers, n8n and the ticket system, and the script that runs it |
-| `n8n/` | The wrapper that attaches to n8n (`attach.cjs`), its workflow, activities and worker, and the sample n8n workflow |
-| `connect/` | One connector for every product that describes its API: the products (`products.toml`, `products.py`), their descriptions (`describe.py`), the activity that carries out any operation (`call.py`), what a workflow calls (`shared.py`) and signed webhooks (`hooks.py`) |
-| `tickets/` | Tickets worked on by a workflow: the workflow and its sweep, the way from a webhook to it (`door.py`), and what prepares the ticket system (`attach.py`) |
-| `busy/` | Two queues with too much to do: jobs of two customers, and prices from a partner that refuses more than five requests a second |
-| `script/` | The wrapper that attaches to a Python script (`attach.py`), and an ordinary script to show it with |
-| `agent/` | The AI agent: OpenCode's settings and hooks (`opencode/`), the harnesses that are programs (`programs.py`, `sessions.py`), the sandbox (`sandbox.py`, `box/`), the process they all run in (`harness.py`), their way out (`gateway.py`, `dialects.py`), the two views (`workflows.py`, `activities.py`) and the order commands (`shop.py`); what the views, the harness and the page share (`shared.py`); how a worker or the page reaches a harness (`client.py`); the small server that starts the harnesses that are programs (`runner.py`); one piece of work of a harness, joined by a repeated attempt (`work.py`); the record of a harness's run (`record.py`) and its output read as it comes (`stream.py`); the models and harnesses to choose from (`providers.toml`, `models.py`, `harnesses.py`), the actions and their outcomes (`actions.py`), the record read back (`history.py`) and counted (`analysis.py`), the comparison (`rerun.py`, `compare.py`) and the monthly check (`tune.py`) |
-| `releases/` | One invoice process in three versions, the release steps (`deploy.py`) and the replay check (`check.py`) |
-| `payroll/` | A payroll run whose data is encrypted before it leaves the worker |
-| `reports/` | A report on a schedule (`schedule.py` creates and deletes it) |
-| `batch/` | Hundreds of statements, one child process each, with a limit on how many run at once; one that fails is counted and the rest go on |
-| `training/` | A LoRA trained in segments, with a checkpoint after each. The workflow leaves bad sections out and goes back to the checkpoint before their first use (`workflows.py`); the steps are the same for every trainer (`activities.py`, `trainer.py`); the data is a Delta Lake table (`data.py`). Two trainers: a language model on a graphics card (`gpu.py`, rows from `dolly.py`) and a small one in plain Python for the tests (`small.py`, `lora.py`, `checkpoints.py`). `typescript/` and `java/` have the workflow again, in TypeScript and in Java, calling the same steps |
+| `python/n8n/` | The wrapper that attaches to n8n (`attach.cjs`), its workflow, activities and worker, and the sample n8n workflow |
+| `python/connect/` | One connector for every product that describes its API: the products (`products.toml`, `products.py`), their descriptions (`describe.py`), the activity that carries out any operation (`call.py`), what a workflow calls (`shared.py`) and signed webhooks (`hooks.py`) |
+| `python/tickets/` | Tickets worked on by a workflow: the workflow and its sweep, the way from a webhook to it (`door.py`), and what prepares the ticket system (`attach.py`) |
+| `python/busy/` | Two queues with too much to do: jobs of two customers, and prices from a partner that refuses more than five requests a second |
+| `python/script/` | The wrapper that attaches to a Python script (`attach.py`), and an ordinary script to show it with |
+| `python/agent/` | The AI agent: OpenCode's settings and hooks (`opencode/`), the harnesses that are programs (`programs.py`, `sessions.py`), the sandbox (`sandbox.py`, `box/`), the process they all run in (`harness.py`), their way out (`gateway.py`, `dialects.py`), the two views (`workflows.py`, `activities.py`) and the order commands (`shop.py`); what the views, the harness and the page share (`shared.py`); how a worker or the page reaches a harness (`client.py`); the small server that starts the harnesses that are programs (`runner.py`); one piece of work of a harness, joined by a repeated attempt (`work.py`); the record of a harness's run (`record.py`) and its output read as it comes (`stream.py`); the models and harnesses to choose from (`providers.toml`, `models.py`, `harnesses.py`), the actions and their outcomes (`actions.py`), the record read back (`history.py`) and counted (`analysis.py`), the comparison (`rerun.py`, `compare.py`) and the monthly check (`tune.py`) |
+| `python/releases/` | One invoice process in three versions, the release steps (`deploy.py`) and the replay check (`check.py`) |
+| `python/payroll/` | A payroll run whose data is encrypted before it leaves the worker |
+| `python/reports/` | A report on a schedule (`schedule.py` creates and deletes it) |
+| `python/batch/` | Hundreds of statements, one child process each, with a limit on how many run at once; one that fails is counted and the rest go on |
+| `python/training/` | A LoRA trained in segments, with a checkpoint after each. The workflow leaves bad sections out and goes back to the checkpoint before their first use (`workflows.py`); the steps are the same for every trainer (`activities.py`, `trainer.py`); the data is a Delta Lake table (`data.py`). Two trainers: a language model on a graphics card (`gpu.py`, rows from `dolly.py`) and a small one in plain Python for the tests (`small.py`, `lora.py`, `checkpoints.py`) |
+| `typescript/training/`, `java/training/` | The training workflow again, in TypeScript and in Java, calling the same steps |
 | `demo/` | The web server (`app.py`, `chat_api.py`, `codec_api.py`, `systems_api.py`, `products_api.py`), the systems as the pages use them (`company.py`), the Live code page (`live_api.py`, `live.py`, `live_chart.py`, `stories.py`, `source.py`), the reset before a presentation (`stage.py`), the demonstrations (`scenarios/`), the worker manager (`workers.py`), the process view's data (`observe.py`, `timeline.py`), the Performance page (`performance_api.py`, `performance.py`), what the Training page shows of a run and its table (`training_api.py`) and the pages (`static/`) |
 | `tools/` | `bootstrap.py` is what `bin/setup` runs: it checks the computer, makes `.venv`, installs the pinned libraries, the Temporal CLI and the chat's harness; `smoke.py` is `./bin/demo test`: it runs real demonstrations through the pages and fails when one fails; `record_histories.py` records the histories that later versions must replay; `make_env.py` builds `.env` from keys you have; `headers.py` keeps the author and the version in every file's header; `same_question.py` shows that a model does not always answer the same; `check_judge.py` tests the comparison of two answers on pairs sorted by hand |
 | `tests/` | Workflow, activity and page-logic tests on the SDK's time-skipping test server, with the real microservices over HTTP, the real agent harness and a scripted model server, and the n8n wrapper around a small engine in Node.js; they never touch the cluster, Kubernetes or a real model. `tests/histories/` holds the recorded histories that every version must replay. The harness's tests are skipped, with the reason, where the harness or a sandbox is missing |
@@ -59,7 +65,7 @@ decision = await self.ask_person(
 ```
 
 **Encryption** is one argument to the client: `connect(encrypted_converter(codec))`, with `EncryptionCodec` from
-`blocks/codec.py`. Workflow and activity code does not change.
+`python/blocks/codec.py`. Workflow and activity code does not change.
 
 **The pages' other components** (`demo/static/js/components/`) are plain custom elements with no framework or build
 step: `question-list`, `run-log`, `process-list`, `worker-panel`, `status-bar`, `scale-results`, `chat-list`,
@@ -101,9 +107,9 @@ python -m batch.start --count 1000 --at-once 100
 
 python -m training.worker
 python -m training.start --spoiled 100     # a section of the data is far off: the run finds it and goes back
-.venv-gpu/bin/python -m training.worker --gpu    # with a graphics card: see docs/TRAINING.md for the environment
+PYTHONPATH=python .venv-gpu/bin/python -m training.worker --gpu    # with a graphics card: see docs/TRAINING.md
 python -m training.start --real --junk 300      # a LoRA on a language model; 12 answers are junk
-python -m training.start --spoiled 100 --typescript   # the workflow in TypeScript; needs `npm run worker` in training/typescript
+python -m training.start --spoiled 100 --typescript   # the workflow in TypeScript; needs `npm run worker` in typescript/training
 python -m training.start --spoiled 100 --java         # the workflow in Java; needs its worker, see docs/TRAINING.md
 
 bin/temporal workflow show -w <payroll id> --codec-endpoint http://localhost:8400/codec   # read an encrypted process
@@ -132,7 +138,7 @@ ruff check . && ruff format --check .      # lint, docstrings and formatting
 mypy                                        # strict type checking of every package
 pytest                                      # about five minutes, on the SDK's test server
 python -m tools.record_histories            # record tests/histories/*-<version>.json again from the code as it is
-npx prettier@3.6.2 --check "demo/static/**/*.{js,css}" "n8n/*.cjs" "agent/opencode/plugins/*.ts" "tests/engine/*.cjs"
+npx prettier@3.6.2 --check "demo/static/**/*.{js,css}" "python/n8n/*.cjs" "python/agent/opencode/plugins/*.ts" "tests/engine/*.cjs"
 ```
 
 Opening the folder in VS Code (`code .` in the `temporal-demo` folder) uses `.vscode/`: the project's `.venv` as the

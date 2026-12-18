@@ -1,6 +1,6 @@
 # The real n8n, unchanged, with Temporal attached to it, and the worker that goes with it in the same pod.
 #
-# One line attaches it: NODE_OPTIONS below loads n8n/attach.cjs into n8n's process. The editor is at
+# One line attaches it: NODE_OPTIONS below loads python/n8n/attach.cjs into n8n's process. The editor is at
 # http://127.0.0.1:5678 (demo@example.com, password temporal-demo); only this computer can open it.
 #
 # Author: Roger Murphy <roger.murphy@emeraldcoastsystemsgroup.com>

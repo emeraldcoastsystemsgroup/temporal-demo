@@ -10,9 +10,9 @@ system, runs outside it, as if behind a firewall.
 
 | Process | Steps |
 |---|---|
-| **Order to cash** (`business/order_to_cash.py`) | Reserve the stock, charge the card, book the parcel, wait for the carrier's message, post the invoice, tell the customer. A refusal undoes what was done, newest first |
-| **Customer onboarding** (`business/onboarding.py`) | An identity check and a sanctions check side by side, reminders while documents are missing, a person's review when the match is unclear, then the customer and finance records |
-| **Subscription billing** (`business/subscription.py`) | One workflow for as long as the customer stays: charge, invoice, wait a month; change the plan, the card, or cancel while it runs |
+| **Order to cash** (`python/business/order_to_cash.py`) | Reserve the stock, charge the card, book the parcel, wait for the carrier's message, post the invoice, tell the customer. A refusal undoes what was done, newest first |
+| **Customer onboarding** (`python/business/onboarding.py`) | An identity check and a sanctions check side by side, reminders while documents are missing, a person's review when the match is unclear, then the customer and finance records |
+| **Subscription billing** (`python/business/subscription.py`) | One workflow for as long as the customer stays: charge, invoice, wait a month; change the plan, the card, or cancel while it runs |
 
 After every run the page asks each system what it holds about the process, and the run fails if they do not agree.
 
@@ -34,7 +34,7 @@ After every run the page asks each system what it holds about the process, and t
 
 ## Where the workers run
 
-The same program (`business/worker.py`) runs in three roles, each on its own task queue:
+The same program (`python/business/worker.py`) runs in three roles, each on its own task queue:
 
 | Worker | Where | Why it is separate |
 |---|---|---|
@@ -70,9 +70,9 @@ the node itself (`kill -9`), through Docker.
 ## Temporal around what is already there
 
 **n8n** runs as it comes from its makers, in a pod of its own. One setting in `k3s/n8n.yaml` loads
-`n8n/attach.cjs` into its process. As n8n loads its code, the wrapper looks for the class that runs nodes, reads the
-names of that method's parameters from its source, and puts itself in front of it. Then each run started by a webhook
-gets a workflow in Temporal, and each node is an activity:
+`python/n8n/attach.cjs` into its process. As n8n loads its code, the wrapper looks for the class that runs nodes, reads
+the names of that method's parameters from its source, and puts itself in front of it. Then each run started by a
+webhook gets a workflow in Temporal, and each node is an activity:
 
 1. n8n's loop comes to a node. The wrapper holds it until the activity for that step starts.
 2. The node runs, and its output completes the activity. When a system does not answer, the activity fails, Temporal
@@ -112,7 +112,7 @@ the worker.
 
 ### A Python script
 
-A script works the same way with `script/attach.py`:
+A script works the same way with `python/script/attach.py`:
 
 ```bash
 source .venv/bin/activate                                      # the project's Python and libraries

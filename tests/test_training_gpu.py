@@ -1,8 +1,8 @@
 """The trainer of a language model: the same steps give the same adapter, and a run goes back with it.
 
 These tests train Qwen2.5-0.5B-Instruct on rows of databricks-dolly-15k, for a few steps each. They need a graphics
-card, the libraries of ``training/gpu.py``, and the model and the rows on this computer: a test downloads nothing.
-Where one of these is missing the tests are skipped, and say which. ``docs/TRAINING.md`` says how to get them.
+card, the libraries of ``python/training/gpu.py``, and the model and the rows on this computer: a test downloads
+nothing. Where one of these is missing the tests are skipped, and say which. ``docs/TRAINING.md`` says how to get them.
 
 Author: Roger Murphy <roger.murphy@emeraldcoastsystemsgroup.com>
 Version: 1.0.0

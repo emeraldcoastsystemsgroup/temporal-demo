@@ -163,3 +163,54 @@ def test_the_demo_names_a_port_that_another_program_holds(tmp_path: Path):
     assert f"Port {port} (the Web UI) is already in use by another program" in held.stderr
     free = subprocess.run(["bash", "-c", f"{functions.group()}\nneed_port {port} x temporal-ui"], env=environment)
     assert free.returncode == 0
+
+
+def old_checkout(root: Path) -> None:
+    """Make a checkout as a pull leaves it: the packages in ``python/``, and what git ignores at the old places.
+
+    Args:
+        root: The folder to make it in.
+    """
+    for name in ("tour", "payroll", "training"):
+        (root / "python" / name).mkdir(parents=True)
+        (root / "python" / name / "__init__.py").touch()
+    (root / "tour" / "state").mkdir(parents=True)
+    (root / "tour" / "state" / "ledger.json").write_text("{}")
+    (root / "tour" / "__pycache__").mkdir()
+    (root / "tour" / "__pycache__" / "shared.cpython-312.pyc").touch()
+    (root / "payroll" / "state").mkdir(parents=True)
+    (root / "payroll" / "state" / "payload.key").write_text("old key")
+    (root / "training" / "typescript" / "node_modules" / "left").mkdir(parents=True)
+    (root / "training" / "state" / "checkpoints").mkdir(parents=True)
+    (root / "training" / "state" / "checkpoints" / "one").write_text("weights")
+
+
+def test_state_left_at_a_package_s_old_place_comes_along(tmp_path: Path):
+    old_checkout(tmp_path)
+    said = bootstrap.bring_along(tmp_path)
+    assert (tmp_path / "python" / "tour" / "state" / "ledger.json").read_text() == "{}"
+    assert (tmp_path / "python" / "payroll" / "state" / "payload.key").read_text() == "old key"
+    assert (tmp_path / "python" / "training" / "state" / "checkpoints" / "one").read_text() == "weights"
+    left = [name for name in ("tour", "payroll", "training") if (tmp_path / name).exists()]
+    assert left == [], "an old folder, even an empty one, would hide the package"
+    assert said == [f"Moved what was left in {name}/ to python/{name}/." for name in ("payroll", "tour", "training")]
+    assert bootstrap.bring_along(tmp_path) == [], "a second run finds nothing to do"
+
+
+def test_a_file_that_is_already_at_the_new_place_is_not_written_over(tmp_path: Path):
+    old_checkout(tmp_path)
+    (tmp_path / "python" / "payroll" / "state").mkdir()
+    (tmp_path / "python" / "payroll" / "state" / "payload.key").write_text("new key")
+    (tmp_path / "tour" / "notes.txt").write_text("a person's own file")
+    said = bootstrap.bring_along(tmp_path)
+    assert (tmp_path / "python" / "payroll" / "state" / "payload.key").read_text() == "new key"
+    assert (tmp_path / "payroll" / "state" / "payload.key").read_text() == "old key"
+    assert (tmp_path / "tour" / "notes.txt").exists() and not (tmp_path / "tour" / "state").exists()
+    assert [line.split(" ", 1)[0] for line in said if "still holds files" in line] == ["payroll/", "tour/"]
+
+
+def test_a_checkout_that_never_had_the_old_places_is_left_alone(tmp_path: Path):
+    (tmp_path / "python" / "tour" / "state").mkdir(parents=True)
+    (tmp_path / "python" / "tour" / "state" / "ledger.json").write_text("{}")
+    assert bootstrap.bring_along(tmp_path) == []
+    assert (tmp_path / "python" / "tour" / "state" / "ledger.json").read_text() == "{}"

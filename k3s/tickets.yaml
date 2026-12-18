@@ -1,7 +1,7 @@
 # A real ticket system, unchanged: Gitea. Its pages are at http://127.0.0.1:3300, on this computer only
 # (demo or sam, password temporal-demo).
 #
-# Nothing of Temporal is in here. tickets/attach.py prepares it through its own API, and it sends its news to the
+# Nothing of Temporal is in here. python/tickets/attach.py prepares it through its own API, and it sends its news to the
 # webhooks service.
 #
 # Author: Roger Murphy <roger.murphy@emeraldcoastsystemsgroup.com>

@@ -1,7 +1,7 @@
 # A guided tour of Temporal, hands-on
 
 Each step below was run as written, and what it printed is shown. It uses the cluster in `cluster/` and the
-order application in `tour/`; the [README](../README.md) says how to install both.
+order application in `python/tour/`; the [README](../README.md) says how to install both.
 
 **How to use this file:** read sections 1 and 2 (10 minutes), then do the tour in section 4 (about an hour) with the
 Web UI open beside it. Every story in the tour can also be run at the push of a button from the demo dashboard
@@ -37,9 +37,9 @@ The words Temporal uses:
 
 | Word | What it is | In this folder |
 |---|---|---|
-| **Workflow** | The process, as code. It decides what happens next. It must be deterministic (see section 2). | `tour/workflows.py` |
-| **Activity** | One step that touches the outside world: an API call, a database write, an LLM call. It may fail and be retried. | `tour/activities.py` |
-| **Worker** | Your program that runs workflow and activity code. You host it. | `tour/worker.py` |
+| **Workflow** | The process, as code. It decides what happens next. It must be deterministic (see section 2). | `python/tour/workflows.py` |
+| **Activity** | One step that touches the outside world: an API call, a database write, an LLM call. It may fail and be retried. | `python/tour/activities.py` |
+| **Worker** | Your program that runs workflow and activity code. You host it. | `python/tour/worker.py` |
 | **Task queue** | A named queue inside Temporal. Workflows are started on it and workers poll it. | `orders` |
 | **Event history** | The recorded list of everything that happened to one workflow. It is the source of truth. | the **Event History** tab in the Web UI |
 | **Temporal Service** | The server that stores histories, runs timers and hands out tasks. It never runs your code. | the Docker containers |
@@ -104,7 +104,7 @@ so it runs the activity again. Each activity must be safe to repeat. Step 2 of t
 | Temporal CLI | `bin/temporal`, installed by `./bin/setup` | 1.10.2 |
 | A real Temporal Service: PostgreSQL, the four server roles in separate containers, the Web UI | `cluster/docker-compose.yml` | Server 1.32.3, UI 2.56.4, PostgreSQL 16 |
 | Python SDK | `.venv/` | `temporalio` 1.38.0, Python 3.12 or later |
-| The order application for the tour | `tour/` | |
+| The order application for the tour | `python/tour/` | |
 
 The cluster uses about 250 MB of memory. It publishes two ports, on this computer only: **7233** (gRPC) and
 **8233** (Web UI). After a reboot, run `bin/cluster up`.
@@ -143,10 +143,11 @@ cd temporal-demo && source .venv/bin/activate
 
 Call them **terminal A** (the worker) and **terminal B** (commands).
 
-Read `tour/workflows.py` first. It is about 150 lines, a third of them comments, and it is the whole order process.
+Read `python/tour/workflows.py` first. It is about 150 lines, a third of them comments, and it is the whole order
+process.
 
-Order ids count up (`order-1001`, `order-1002`, ...); the number is kept in `tour/state/next-order`. The ids below
-are examples: use the id that `tour.start` prints.
+Order ids count up (`order-1001`, `order-1002`, ...); the number is kept in `python/tour/state/next-order`. The ids
+below are examples: use the id that `tour.start` prints.
 
 ### Step 1. Run one order and read its history (10 min)
 
@@ -213,11 +214,11 @@ On the **Timeline** tab the `reserve_stock` bar carries a retry mark with a 2.
 
 Do it once more, and this time press Ctrl-C while `charge_card` is running. After the restart the line reads
 `bank already has this charge, no second charge`. The activity did run twice. The bank refused the duplicate because
-the activity sent the order id as an idempotency key. Look at `charge_card` in `tour/activities.py`, and at the
+the activity sent the order id as an idempotency key. Look at `charge_card` in `python/tour/activities.py`, and at the
 bank's record:
 
 ```bash
-cat tour/state/ledger.json
+cat python/tour/state/ledger.json
 ```
 
 **What it means:** workflows are exactly-once in effect. Activities are at-least-once, so they must be safe to
@@ -228,12 +229,12 @@ repeat. Every design review of a process should cover this.
 Make the carrier's API fail, then place an order (terminal B):
 
 ```bash
-touch tour/state/carrier-down
+touch python/tour/state/carrier-down
 python -m tour.start --no-wait
 ```
 
 Terminal A prints `carrier API is down: 503` again and again, each time a little later: 1 s, 2 s, 4 s, 8 s, then every
-10 s. That is the retry policy in `blocks/policy.py`, which `workflows.py` gives each step. In the Web UI the order's **Pending Activities** tab shows the
+10 s. That is the retry policy in `python/blocks/policy.py`, which `workflows.py` gives each step. In the Web UI the order's **Pending Activities** tab shows the
 attempt count, the error with its stack trace, and when the next attempt is due.
 
 Ask the workflow where it is:
@@ -247,7 +248,7 @@ none, by replaying the history to rebuild the workflow's state. With no worker r
 because the service answers that from its own records. Now end the outage:
 
 ```bash
-rm tour/state/carrier-down
+rm python/tour/state/carrier-down
 ```
 
 **You should see:** the next attempt succeeds and the order completes. Nobody restarted anything and no order was
@@ -401,11 +402,11 @@ the hard part to run. In production a self-hosted service has several of each ro
 
 ---
 
-### Extra: wrap five existing APIs (`pipeline/`)
+### Extra: wrap five existing APIs (`python/pipeline/`)
 
-The smallest real shape: `pipeline/processes.py` stands for five APIs you already have and knows nothing about
-Temporal. `pipeline/activities.py` wraps each in `@activity.defn` and one line. `pipeline/workflow.py` chains them
-(`step2_data = await workflow.execute_activity(activities.step1, initial_data, ...)`).
+The smallest real shape: `python/pipeline/processes.py` stands for five APIs you already have and knows nothing about
+Temporal. `python/pipeline/activities.py` wraps each in `@activity.defn` and one line. `python/pipeline/workflow.py`
+chains them (`step2_data = await workflow.execute_activity(activities.step1, initial_data, ...)`).
 
 ```bash
 python -m pipeline.worker          # terminal A
@@ -420,8 +421,8 @@ runs).
 ## 5. Temporal Cloud
 
 Temporal Cloud is this same service run by Temporal. The worker and workflow code does not change. Three connection
-settings change: the address, the Namespace, and a credential (an API key or an mTLS certificate). `tour/shared.py`
-already reads them from `TEMPORAL_ADDRESS`, `TEMPORAL_NAMESPACE` and `TEMPORAL_API_KEY`.
+settings change: the address, the Namespace, and a credential (an API key or an mTLS certificate).
+`python/tour/shared.py` already reads them from `TEMPORAL_ADDRESS`, `TEMPORAL_NAMESPACE` and `TEMPORAL_API_KEY`.
 **Not run in this tour:** it needs a Temporal Cloud account.
 
 What a team stops doing on Cloud: running and upgrading four services, choosing a shard count, running a highly
@@ -439,13 +440,13 @@ What it costs, read on 2026-12-17:
 
 Count the Actions in what you ran. A plain order is 1 workflow start and 4 activities. Its activities also heartbeat,
 and each heartbeat that reaches the service is an Action ([Actions](https://docs.temporal.io/cloud/actions)). The code
-calls `heartbeat()` every half second (`blocks/work.py`); the SDK passes at most one to the service per 2.4 s, 80% of
-the 3-second heartbeat timeout (`blocks/policy.py`). Assuming it sends the first at once and then one per 2.4 s, a
-5-second step sends 3 and the 1-second receipt 1: 10 heartbeats. So a plain order in this tour is about 15 Actions,
-not 5. An order that waits for approval adds 1 timer and 1 signal; each retry in step 3 adds 1. At the list price a
-million plain orders is about 15 million Actions: 5 million at $50, 5 million at $45 and 5 million at $40 per million,
-about $675. The 3-second heartbeat timeout is for this demonstration, where a crash should show in seconds; for steps
-this short a longer timeout, or none, would remove most of those Actions.
+calls `heartbeat()` every half second (`python/blocks/work.py`); the SDK passes at most one to the service per 2.4 s,
+80% of the 3-second heartbeat timeout (`python/blocks/policy.py`). Assuming it sends the first at once and then one per
+2.4 s, a 5-second step sends 3 and the 1-second receipt 1: 10 heartbeats. So a plain order in this tour is about 15
+Actions, not 5. An order that waits for approval adds 1 timer and 1 signal; each retry in step 3 adds 1. At the list
+price a million plain orders is about 15 million Actions: 5 million at $50, 5 million at $45 and 5 million at $40 per
+million, about $675. The 3-second heartbeat timeout is for this demonstration, where a crash should show in seconds; for
+steps this short a longer timeout, or none, would remove most of those Actions.
 
 ---
 

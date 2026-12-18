@@ -89,7 +89,7 @@ async def script_run(stage: Stage, run: Run, params: dict[str, Any]) -> None:
     version = process.removeprefix("script-")
     await attach.start(stage.client, SCRIPT, process, version)
     run.workflow_id = process
-    run.say(f"Started script/release.py for version {version}. The file knows nothing about Temporal.", "step")
+    run.say(f"Started python/script/release.py for version {version}. The file knows nothing about Temporal.", "step")
     following = asyncio.create_task(stage.follow(run, process))
     if params.get("how") == "crash":
         killed = await stage.crash_worker_running(process, "eu-west", "script")

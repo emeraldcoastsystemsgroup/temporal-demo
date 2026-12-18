@@ -1,4 +1,4 @@
-"""``script/attach.py``: an unchanged script becomes a workflow, and survives what a workflow survives.
+"""``python/script/attach.py``: an unchanged script becomes a workflow, and survives what a workflow survives.
 
 Author: Roger Murphy <roger.murphy@emeraldcoastsystemsgroup.com>
 Version: 1.0.0

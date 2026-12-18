@@ -1,4 +1,4 @@
-"""``n8n/attach.cjs`` around an engine with n8n's two methods, with the real workflow and worker.
+"""``python/n8n/attach.cjs`` around an engine with n8n's two methods, with the real workflow and worker.
 
 Author: Roger Murphy <roger.murphy@emeraldcoastsystemsgroup.com>
 Version: 1.0.0
@@ -30,7 +30,7 @@ from n8n.shared import Request, Start
 from n8n.workflow import N8nWorkflow
 
 HERE = Path(__file__).parent
-ATTACH = HERE.parent / "n8n" / "attach.cjs"
+ATTACH = HERE.parent / "python" / "n8n" / "attach.cjs"
 
 pytestmark = pytest.mark.skipif(not shutil.which("node"), reason="needs Node.js")
 

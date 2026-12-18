@@ -1,4 +1,4 @@
-"""Scripts for the tests of ``script/attach.py``. They know nothing about Temporal, and note what they did.
+"""Scripts for the tests of ``python/script/attach.py``. They know nothing about Temporal, and note what they did.
 
 Author: Roger Murphy <roger.murphy@emeraldcoastsystemsgroup.com>
 Version: 1.0.0

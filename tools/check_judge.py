@@ -1,4 +1,4 @@
-"""Find out how often the judge of ``agent/rerun.py`` is right: pairs of choices, sorted by hand.
+"""Find out how often the judge of ``python/agent/rerun.py`` is right: pairs of choices, sorted by hand.
 
     python -m tools.check_judge
 

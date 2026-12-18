@@ -15,7 +15,7 @@ POST /api/chat/{view}/{chat}/crash            kill the worker that is running th
 POST /api/chat/harness/crash                  kill the harness, with its sandbox, and start it again
 POST /api/chat/model                          {"down": true | false}: switch the model off or on
 
-``view`` is inside or outside: see ``agent/shared.py``.
+``view`` is inside or outside: see ``python/agent/shared.py``.
 
 Author: Roger Murphy <roger.murphy@emeraldcoastsystemsgroup.com>
 Version: 1.0.0

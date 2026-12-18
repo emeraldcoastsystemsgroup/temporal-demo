@@ -43,6 +43,6 @@ Decisions are made with the buttons on the process view: they appear on any work
 Open a `payroll-...` process at http://localhost:8233: its input and result are ciphertext. To read them, press the
 glasses icon at the top right (Configure Codec Server), choose "Use my browser setting", enter
 `http://localhost:8400/codec` and press Apply. The Web UI then sends what it fetched to that address, on your
-computer, and shows the answer. The key is `payroll/state/payload.key`, or the `PAYROLL_KEY` variable (base64).
+computer, and shows the answer. The key is `python/payroll/state/payload.key`, or the `PAYROLL_KEY` variable (base64).
 The codec routes answer only Temporal's Web UI and programs on this computer (see How it fits together). A real codec
 server would also check who is asking.

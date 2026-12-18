@@ -223,9 +223,12 @@ class WorkerPool:
             prefix = NAME_PREFIX[kind]
             name = next(f"{prefix}{number}" for number in range(1, 1000) if f"{prefix}{number}" not in taken)
         argv = [python, "-u", "-m", *COMMANDS[kind], "--name", name, "--grace", "10"]
+        # The packages are in python/. A Python other than the dashboard's own does not know that, so each is told.
+        paths = [str(PROJECT_ROOT / "python"), os.environ.get("PYTHONPATH", "")]
         process = subprocess.Popen(
             argv,
             cwd=PROJECT_ROOT,
+            env={**os.environ, "PYTHONPATH": os.pathsep.join(filter(None, paths))},
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             text=True,

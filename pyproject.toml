@@ -30,7 +30,9 @@ dev = [
 requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
+# The Python packages that hold Temporal work are in python/. The pages and the stand-in services are at the top.
 [tool.setuptools.packages.find]
+where = ["python", "."]
 include = ["blocks*", "tour*", "purchase*", "pipeline*", "agent*", "releases*", "payroll*", "reports*", "batch*", "training*", "services*", "business*", "n8n*", "script*", "live*", "connect*", "tickets*", "busy*", "demo*"]
 
 [tool.setuptools.package-data]
@@ -41,6 +43,7 @@ agent = ["providers.toml", "box/*", "cline/*.mjs", "opencode/*", "opencode/plugi
 [tool.ruff]
 line-length = 120
 target-version = "py312"
+src = ["python", "."]  # where our own packages are, for the order of imports
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "N", "B", "UP", "SIM", "BLE", "RUF", "ANN001", "ANN2", "D", "D401"]
@@ -59,6 +62,7 @@ convention = "google"
 python_version = "3.12"
 strict = true
 packages = ["blocks", "tour", "purchase", "pipeline", "agent", "releases", "payroll", "reports", "batch", "training", "services", "business", "n8n", "script", "live", "connect", "tickets", "busy", "demo", "tools"]
+mypy_path = "python"
 exclude = ["/state/"]
 
 [[tool.mypy.overrides]]

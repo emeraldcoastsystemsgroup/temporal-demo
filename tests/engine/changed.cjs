@@ -1,4 +1,4 @@
-/** The same engine, after an update that renamed a parameter n8n/attach.cjs relies on.
+/** The same engine, after an update that renamed a parameter python/n8n/attach.cjs relies on.
  *
  * @author Roger Murphy <roger.murphy@emeraldcoastsystemsgroup.com>
  * @version 1.0.0

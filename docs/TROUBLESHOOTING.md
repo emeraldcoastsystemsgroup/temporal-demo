@@ -9,7 +9,7 @@
 | The pods run, but a business process sits on its first step | Temporal's containers were made again and have a new address: `bin/k3s deploy` |
 | A process sits on its first step | No worker on its task queue: the page starts one when a demonstration runs, or run the worker module |
 | Every step fails with `activity Heartbeat timeout` | A worker started before the code changed is running old code: stop it and start a new one |
-| Shipping keeps failing with 503 | The carrier is down: "Bring back" in the header, or `rm tour/state/carrier-down` |
+| Shipping keeps failing with 503 | The carrier is down: "Bring back" in the header, or `rm python/tour/state/carrier-down` |
 | In the chat, the turn keeps retrying and says the model answered 502 or 503 | The model's server does not answer, or the model is switched off: start the server or press "Bring the model back" |
 | It keeps retrying and says the model answered 429 | The provider's limit is reached. Wait, or press **Stop** and choose another model |
 | The list of models is empty or an entry says "down" | `.env` names no model, or its server is not running: `python -m tools.make_env` looks again |

@@ -6,7 +6,7 @@
   "python.analysis.autoImportCompletions": true,
   "python.analysis.inlayHints.functionReturnTypes": true,
   "python.analysis.inlayHints.variableTypes": false,
-  "python.analysis.extraPaths": ["${workspaceFolder}"],
+  "python.analysis.extraPaths": ["${workspaceFolder}/python", "${workspaceFolder}"],
 
   // Tests in the Testing panel.
   "python.testing.pytestEnabled": true,

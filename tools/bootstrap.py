@@ -29,6 +29,35 @@ CLI_BUILDS = {
     "x86_64": ("amd64", "83393382bc386e64e6b18fd62e2f145662e38a130b075c9c71c4ff65eacf7894"),
 }
 
+MOVED = (
+    "agent",
+    "batch",
+    "blocks",
+    "business",
+    "busy",
+    "connect",
+    "live",
+    "n8n",
+    "payroll",
+    "pipeline",
+    "purchase",
+    "releases",
+    "reports",
+    "script",
+    "tickets",
+    "tour",
+    "training",
+)
+"""The packages that were at the top of the repository before they moved into ``python/``."""
+
+REBUILT = (
+    "training/typescript/node_modules",
+    "training/typescript/lib",
+    "training/java/build",
+    "training/java/.gradle",
+)
+"""What a build made at the old places. The same build makes it again in ``typescript/`` and ``java/``."""
+
 
 def run(*command: str) -> None:
     """Run a setup command in this checkout, forwarding its output.
@@ -214,6 +243,45 @@ def chat_harness(python: Path) -> None:
         print(f"The chat's harness was not installed ({error}); later: python -m agent.install", flush=True)
 
 
+def bring_along(root: Path = ROOT) -> list[str]:
+    """Bring what git does not track from a package's old folder to its new one in ``python/``.
+
+    The packages were at the top of the repository once. A pull moves their files and leaves behind what git ignores:
+    a ``state`` folder with a ledger, a key or checkpoints, Python's caches, and what a build made. A folder that is
+    left behind also hides the package: Python takes a folder of that name, even an empty one, for it.
+
+    Args:
+        root: The checkout.
+
+    Returns:
+        One line for each folder that was brought along, and for each that a person has to look at.
+    """
+    said = []
+    for made in REBUILT:
+        shutil.rmtree(root / made, ignore_errors=True)
+    for name in MOVED:
+        old, new = root / name, root / "python" / name
+        if not old.is_dir() or not new.is_dir() or (old / "__init__.py").exists():
+            continue
+        for cache in list(old.rglob("__pycache__")):
+            shutil.rmtree(cache, ignore_errors=True)
+        state = old / "state"
+        for kept in sorted(path for path in state.rglob("*") if not path.is_dir()) if state.is_dir() else []:
+            target = new / kept.relative_to(old)
+            if not target.exists():
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.move(kept, target)
+        for folder in sorted((path for path in old.rglob("*") if path.is_dir()), reverse=True):
+            if not any(folder.iterdir()):
+                folder.rmdir()
+        if any(old.iterdir()):
+            said.append(f"{name}/ still holds files. The package is in python/{name}/: move them there or delete them.")
+        else:
+            old.rmdir()
+            said.append(f"Moved what was left in {name}/ to python/{name}/.")
+    return said
+
+
 def main() -> int:
     """Prepare this checkout and return an actionable failure status.
 
@@ -227,6 +295,8 @@ def main() -> int:
     options = parser.parse_args()
     try:
         preflight(docker=not options.no_docker)
+        for line in bring_along():
+            print(line, flush=True)
         python = dependencies(options.dev)
         temporal_cli()
         if not options.no_agent:

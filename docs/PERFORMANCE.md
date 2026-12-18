@@ -16,7 +16,7 @@ http://localhost:8400/performance reads everything from Temporal's record. Nothi
 ## The recorded inputs on another model
 
 Temporal's own replay returns the recorded answers and never calls a model. A comparison is a new workflow
-(`agent/compare.py`) that sends each recorded input to both models:
+(`python/agent/compare.py`) that sends each recorded input to both models:
 
 * **Each turn gets its recorded input**, not what the model would have made of the turn before. So two models are
   compared on the same question every time, and one different step does not spoil the rest.
@@ -27,12 +27,12 @@ Temporal's own replay returns the recorded answers and never calls a model. A co
   which sorts each pair into agree, contradict or incomplete. `python -m tools.check_judge` tests it on 14 pairs sorted
   by hand: it got 12 to 14 right in three runs, so a single verdict can be wrong.
 
-A context only grows, so a post's last stored context holds every earlier turn's input. `agent/history.py` cuts it
-there, and the comparison needs nothing else.
+A context only grows, so a post's last stored context holds every earlier turn's input. `python/agent/history.py` cuts
+it there, and the comparison needs nothing else.
 
 ## The default model
 
-`agent/tune.py` is a workflow on a Temporal schedule: the 1st of every month, 03:00 America/Chicago time. It takes the last 10
+`python/agent/tune.py` is a workflow on a Temporal schedule: the 1st of every month, 03:00 America/Chicago time. It takes the last 10
 recorded turns, sends each three times to every model, and changes the default only when another model
 
 1. has at least 20 tries,
@@ -43,9 +43,9 @@ The page says what it decided and why. `python -m agent.tune on`, `off` and `now
 
 ## Actions with a fixed list of outcomes
 
-`agent/actions.py` names every action the agent can choose and every way it can end: "check stock" ends as in stock,
-sold out or no such item. An end that is not in the list is counted as unexpected, and a tool that does not exist as
-"no such tool". That makes the model's choices countable.
+`python/agent/actions.py` names every action the agent can choose and every way it can end: "check stock" ends as in
+stock, sold out or no such item. An end that is not in the list is counted as unexpected, and a tool that does not exist
+as "no such tool". That makes the model's choices countable.
 
 **What comes next?** counts what the model chose after each outcome. The "at least" column is the lower end of the 95%
 confidence interval (Wilson): 3 of 3 means at least 44%, 20 of 20 at least 84%. A step is called steady from 80%. A

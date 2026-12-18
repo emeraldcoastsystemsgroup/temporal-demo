@@ -10,12 +10,13 @@ ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY tour tour
-COPY blocks blocks
+# The image has no python/ folder: every package is at the top, where the commands in k3s/*.yaml look for it.
+COPY python/tour tour
+COPY python/blocks blocks
 COPY services services
-COPY business business
-COPY n8n n8n
-COPY connect connect
-COPY tickets tickets
+COPY python/business business
+COPY python/n8n n8n
+COPY python/connect connect
+COPY python/tickets tickets
 
 USER 10001

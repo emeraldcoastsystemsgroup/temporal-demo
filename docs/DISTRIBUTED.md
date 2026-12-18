@@ -33,7 +33,7 @@ survives a power cut. What it did not say yes to is the caller's to try again, a
 makes trying again safe: `id_conflict_policy=USE_EXISTING` returns the order that is already there.
 
 **The queue is the number to scale by.** A worker that waits for a slow service uses no processor time, so a scaler
-that watches the processor sees nothing. `blocks/scaler.py` is the rule on its own: one pod for every 15 waiting
+that watches the processor sees nothing. `python/blocks/scaler.py` is the rule on its own: one pod for every 15 waiting
 steps, up at once, down only after 8 quiet seconds. [KEDA](https://keda.sh/docs/latest/scalers/temporal/) applies such
 a rule to the same number in production. Pods are taken away gracefully: they stop asking for work and finish what
 they have.
@@ -44,7 +44,7 @@ customers in turns. There is no queue for each customer and no extra worker. The
 within a partition and a small load is spread thin over several.
 
 **A limit belongs to the queue.** A limit in the worker's code has to be divided by the number of workers, and is
-wrong when that changes. `busy/limits.py` sets it on the queue itself (`UpdateTaskQueueConfig`), for all workers
+wrong when that changes. `python/busy/limits.py` sets it on the queue itself (`UpdateTaskQueueConfig`), for all workers
 together, while they run. The same can be done by hand:
 
 ```bash
@@ -68,7 +68,7 @@ replication.
 | File | What it does |
 |---|---|
 | `demo/scenarios/distributed.py` | The five runs |
-| `blocks/containers.py` | Cuts the network and the power, and puts them back. It touches the demonstration's own containers only |
-| `blocks/scaler.py` | How many workers a backlog needs |
-| `busy/workflow.py`, `busy/worker.py` | The jobs of the two customers, and the prices from the partner |
+| `python/blocks/containers.py` | Cuts the network and the power, and puts them back. It touches the demonstration's own containers only |
+| `python/blocks/scaler.py` | How many workers a backlog needs |
+| `python/busy/workflow.py`, `python/busy/worker.py` | The jobs of the two customers, and the prices from the partner |
 | `services/partner.py` | The partner that answers five requests a second |

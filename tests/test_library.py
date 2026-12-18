@@ -51,7 +51,7 @@ async def service(far: ModelServer, monkeypatch: pytest.MonkeyPatch) -> AsyncIte
     save({"NVIDIA_API_KEY": KEY, "NVIDIA_URL": far.url, "NVIDIA_MODELS": "far as Far"})
     environment = {**os.environ, "LIBRARY": str(library.folder()), "LIBRARY_TOKEN": library.token()}
     environment |= {"LIBRARY_PORT": str(library.port()), "SETTINGS_FILE": os.environ["ENV_FILE"]}
-    process = subprocess.Popen(["node", str(ROOT / "agent/cline/serve.mjs")], env=environment)
+    process = subprocess.Popen(["node", str(ROOT / "python/agent/cline/serve.mjs")], env=environment)
     async with httpx.AsyncClient() as http:
         for _ in range(100):
             try:

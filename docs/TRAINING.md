@@ -6,10 +6,10 @@ Training an adapter for a model takes hours, and the data is never clean. When a
 the usual choice is to start again or to carry on with a spoiled adapter, because nobody recorded which step used
 which row, or what the state was before it.
 
-`training/` trains a LoRA adapter as a workflow. The workflow records what a training script loses: the version of
-the data, the rows of every step, the checkpoint after every few steps, and the rows that are left out. Going back is
-then a matter of reading. It finds the first step that used a bad row, takes the last checkpoint before it, and
-trains on from there. Going forward again is the same loop.
+`python/training/` trains a LoRA adapter as a workflow. The workflow records what a training script loses: the version
+of the data, the rows of every step, the checkpoint after every few steps, and the rows that are left out. Going back is
+then a matter of reading. It finds the first step that used a bad row, takes the last checkpoint before it, and trains
+on from there. Going forward again is the same loop.
 
 ## On the page
 
@@ -96,19 +96,19 @@ the same batches did no harm from an earlier checkpoint. A rule that blames rows
 | | The real run | The small run |
 |---|---|---|
 | Model | Qwen2.5-0.5B-Instruct, 494 million numbers, frozen | A table of 18 numbers, frozen |
-| Adapter | A LoRA of rank 8 on the attention of every layer, made with PEFT: 96 tables, 540,672 numbers | A LoRA of rank 2 in plain Python (`training/lora.py`) |
+| Adapter | A LoRA of rank 8 on the attention of every layer, made with PEFT: 96 tables, 540,672 numbers | A LoRA of rank 2 in plain Python (`python/training/lora.py`) |
 | Data | 1,024 instructions and answers from Databricks' `databricks-dolly-15k` | 240 rows of made-up numbers |
 | Where the data is | A Delta Lake table | A Delta Lake table |
 | Steps | 256: two rounds, 8 rows a step, a checkpoint every 16 | 60: two rounds, 8 rows a step, a checkpoint every 5 |
 | Needs | A graphics card, `torch`, `transformers`, `peft` | Nothing but this project |
-| Code | `training/gpu.py` | `training/small.py` |
+| Code | `python/training/gpu.py` | `python/training/small.py` |
 
 The small run is there so that the tests run in seconds on any computer. Everything else is shared: the same
-workflow, the same steps and the same table drive both, through seven calls (`training/trainer.py`).
+workflow, the same steps and the same table drive both, through seven calls (`python/training/trainer.py`).
 
 The Delta Lake table is written and read with the open-source `deltalake` library, in a folder under
-`training/state/`. It needs no account and no Spark. A table in cloud storage or in Databricks is read the same way,
-by its address.
+`python/training/state/`. It needs no account and no Spark. A table in cloud storage or in Databricks is read the same
+way, by its address.
 
 ## Try it without a graphics card
 
@@ -144,10 +144,13 @@ python3 -m venv --system-site-packages .venv-gpu
 
 The first run downloads the model (about 1 GB) and the rows (13 MB) from Hugging Face.
 
+`bin/setup` did not make `.venv-gpu`, so that Python does not know that the packages are in `python/`.
+`PYTHONPATH=python` tells it. The page does the same for the worker it starts.
+
 ```bash
-.venv/bin/python -m training.worker                 # terminal 1: runs the workflow
-.venv-gpu/bin/python -m training.worker --gpu       # terminal 2: loads the model and trains
-.venv/bin/python -m training.start --real           # terminal 3
+.venv/bin/python -m training.worker                                # terminal 1: runs the workflow
+PYTHONPATH=python .venv-gpu/bin/python -m training.worker --gpu    # terminal 2: loads the model and trains
+.venv/bin/python -m training.start --real                          # terminal 3
 ```
 
 Two workers, because that is how such a run is laid out: the workflow needs almost nothing and runs anywhere, and
@@ -182,26 +185,27 @@ trained on falls from 2.10 before training to 1.63.
 
 In every pair the two adapters are the same to the last bit, whenever the change came. That holds because nothing is
 left to chance: the adapter's first numbers come from the run's seed, the order of the rows is recorded, a checkpoint
-holds the optimizer's state, and the graphics card is told to give the same answer twice (`training/gpu.py` says
+holds the optimizer's state, and the graphics card is told to give the same answer twice (`python/training/gpu.py` says
 how). On another card or another version of a library the names differ.
 
 ## Where the hooks are
 
-**In the trainer.** `training/trainer.py` is the seam: `begin`, `load`, `forward`, `learn`, `save`, `at_checkpoint`
-and `held_back`. A trainer never hears of Temporal, and the workflow never sees a weight. To train something else,
-write these seven calls for it and choose it in the worker, as `training/worker.py` does with `--gpu`.
+**In the trainer.** `python/training/trainer.py` is the seam: `begin`, `load`, `forward`, `learn`, `save`,
+`at_checkpoint` and `held_back`. A trainer never hears of Temporal, and the workflow never sees a weight. To train
+something else, write these seven calls for it and choose it in the worker, as `python/training/worker.py` does with
+`--gpu`.
 
-**Not by attaching.** Elsewhere this project puts Temporal around software without changing it: `script/attach.py`
-reads a script and makes each call of one of its functions a step, `n8n/attach.cjs` is loaded into n8n, and
-`agent/opencode/plugins/temporal.ts` is a plugin of the agent's harness. That works where what a step returns is plain
-data: a step that is done is not run again, and what was recorded is handed back. A trainer's state is an adapter on a
-graphics card. It cannot be handed back from a record; it has to be loaded from a checkpoint. So the seam here is
-seven calls and not one line. A callback added to a training script that exists could record the rows and the
-checkpoints and stop the run. To go back and forward, the script would still have to start from a named checkpoint
-without named rows. That is not built here.
+**Not by attaching.** Elsewhere this project puts Temporal around software without changing it:
+`python/script/attach.py` reads a script and makes each call of one of its functions a step, `python/n8n/attach.cjs` is
+loaded into n8n, and `python/agent/opencode/plugins/temporal.ts` is a plugin of the agent's harness. That works where
+what a step returns is plain data: a step that is done is not run again, and what was recorded is handed back. A
+trainer's state is an adapter on a graphics card. It cannot be handed back from a record; it has to be loaded from a
+checkpoint. So the seam here is seven calls and not one line. A callback added to a training script that exists could
+record the rows and the checkpoints and stop the run. To go back and forward, the script would still have to start from
+a named checkpoint without named rows. That is not built here.
 
-**Between the steps.** `training/activities.py` has the loop. Before a step learns from its rows it looks at their
-losses, which is where a bad section is stopped (see below).
+**Between the steps.** `python/training/activities.py` has the loop. Before a step learns from its rows it looks at
+their losses, which is where a bad section is stopped (see below).
 
 **From outside, while the run trains.** These reach the workflow as updates, and each answers with what the run does
 about it:
@@ -235,7 +239,7 @@ checkpoint after each kept step, the rows left out, and each time it went back.
 | The rows that are left out, and why | They are taken out of their steps. Every other row stays in the step it was in |
 
 The workflow keeps names and numbers, never the adapter itself: a checkpoint of the real run is 6.3 MB, far too large
-for a workflow's history. The files are in `training/state/`, which stands in for the storage that a real run's
+for a workflow's history. The files are in `python/training/state/`, which stands in for the storage that a real run's
 workers share.
 
 ## How the run finds a bad section
@@ -297,8 +301,8 @@ workflow can be written in any language Temporal has an SDK for: its documentati
 TypeScript, .NET, PHP and Ruby ([Temporal's SDKs](https://docs.temporal.io/encyclopedia/temporal-sdks)). C++ is not
 among them. Code in C++ is reached from a step, as the graphics card's libraries are reached here from a Python step.
 
-The workflow is here three times: in Python (`training/workflows.py`), in TypeScript
-(`training/typescript/src/workflows.ts`) and in Java (`training/java/src/main/java/training/TrainingWorkflowImpl.java`).
+The workflow is here three times: in Python (`python/training/workflows.py`), in TypeScript
+(`typescript/training/src/workflows.ts`) and in Java (`java/training/src/main/java/training/TrainingWorkflowImpl.java`).
 The two others call the Python steps by their names, and answer the updates and queries of the Python workflow under
 the same names. A run is started by the name `TrainingWorkflow` every time. The task queue it is started on decides
 which language runs it.
@@ -306,11 +310,11 @@ which language runs it.
 ```bash
 python -m training.worker                              # terminal 1, in the project's folder: the steps
 
-cd training/typescript && npm install && npm run build
+cd typescript/training && npm install && npm run build
 npm run worker                                         # terminal 2: the workflow in TypeScript, on the queue training-ts
 python -m training.start --spoiled 100 --typescript    # terminal 3, in the project's folder
 
-cd training/java && gradle installDist                 # needs Gradle, and a JDK newer than 8
+cd java/training && gradle installDist                 # needs Gradle, and a JDK newer than 8
 build/install/training-workflow/bin/training-workflow  # terminal 2: the workflow in Java, on the queue training-java
 python -m training.start --spoiled 100 --java          # terminal 3, in the project's folder
 ```
@@ -350,7 +354,7 @@ Seen as services, a run is two programs and the Temporal Service between them. N
   another's address, and nothing in front of them shares out the load. A step that is asked for while no trainer
   runs waits in its queue.
 * **What they agree on is small.** The name of a step, the name of its task queue, and the shapes of
-  `training/shared.py` as JSON. The trainer's worker was not changed for TypeScript or for Java.
+  `python/training/shared.py` as JSON. The trainer's worker was not changed for TypeScript or for Java.
 * **One can be replaced while a run is open.** The worker in TypeScript and the worker in Java were each killed with
   `kill -9` after step 15. Another one was started, read the run's history, and the run ended on the adapter of a
   run that nothing happened to. The same holds for the trainer's worker: it is the page's fourth question.
@@ -368,9 +372,10 @@ Seen as services, a run is two programs and the Temporal Service between them. N
 
 What a second language costs:
 
-* **The shared pieces are written again.** Asking a person (`blocks/human.py`) and the timeouts and retries
-  (`blocks/policy.py`) are Python. The workflows in TypeScript and in Java have those lines again, and the shapes of
-  `training/shared.py` as well. In Java a shape is a class, and a field that Python spells `at_step` is named twice.
+* **The shared pieces are written again.** Asking a person (`python/blocks/human.py`) and the timeouts and retries
+  (`python/blocks/policy.py`) are Python. The workflows in TypeScript and in Java have those lines again, and the shapes
+  of `python/training/shared.py` as well. In Java a shape is a class, and a field that Python spells `at_step` is named
+  twice.
 * **Each SDK has its own words.** One change at a time is a lock in Python and in Java, and a chain of promises in
   TypeScript. A segment is stopped by cancelling the step in Python, and by cancelling a scope around it in
   TypeScript and in Java.
@@ -420,11 +425,11 @@ graphics card. `tests/test_training_gpu.py` has five with the real trainer, abou
 is no graphics card, or a library, the model or the rows are missing, they are skipped and say which.
 `tests/test_training_languages.py` has seven that compare the workflow in another language with the one in Python,
 and runs each for TypeScript and for Java. A language needs its runtime and its built worker (`npm install` and
-`npm run build` in `training/typescript`; `gradle installDist` in `training/java`), and its tests are skipped without
+`npm run build` in `typescript/training`; `gradle installDist` in `java/training`), and its tests are skipped without
 them.
 
 ```bash
 .venv/bin/pytest tests/test_training.py
 .venv-gpu/bin/pip install pytest pytest-asyncio
-.venv-gpu/bin/python -m pytest tests/test_training_gpu.py
+PYTHONPATH=python .venv-gpu/bin/python -m pytest tests/test_training_gpu.py
 ```

@@ -6,4 +6,5 @@
 set -euo pipefail
 here="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$here"
-exec "${DEMO_PYTHON:-python3}" -m tools.bootstrap "$@"
+# The Python packages are in python/. The computer's own Python runs this, and has to be told.
+PYTHONPATH="$here/python${PYTHONPATH:+:$PYTHONPATH}" exec "${DEMO_PYTHON:-python3}" -m tools.bootstrap "$@"

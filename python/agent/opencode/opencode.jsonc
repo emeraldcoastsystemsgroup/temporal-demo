@@ -1,0 +1,33 @@
+// The harness's own settings. The model's name and context size are added by python/agent/harness.py when it starts.
+//
+// Author: Roger Murphy <roger.murphy@emeraldcoastsystemsgroup.com>
+// Version: 1.0.0
+{
+  "$schema": "https://opencode.ai/config.json",
+  "update": "disable",
+  "share": "disabled",
+  "shell": "/opt/shell", // python/agent/box/shell: bash, inside this conversation's workspace
+  "providers": {
+    "server": {
+      "name": "Model server",
+      "package": "@opencode/ai/providers/openai-compatible",
+      "settings": {
+        "baseURL": "http://127.0.0.1:8000/v1", // inside the sandbox: python/agent/gateway.py, which passes it on
+        "apiKey": "added-by-the-gateway",
+        "headerTimeout": false // the pre-call hook may hold a request for as long as no worker is running
+      }
+    }
+  },
+  // The last rule that matches wins. "ask" pauses the agent until a person answers. Every tool not named here is off.
+  "permissions": [
+    { "action": "*", "resource": "*", "effect": "deny" },
+    { "action": "read", "resource": "*", "effect": "allow" },
+    { "action": "glob", "resource": "*", "effect": "allow" },
+    { "action": "grep", "resource": "*", "effect": "allow" },
+    { "action": "edit", "resource": "*", "effect": "allow" }, // also covers the "write" tool
+    { "action": "opencode_worktree_remove", "resource": "*", "effect": "deny" },
+    { "action": "shell", "resource": "*", "effect": "allow" },
+    { "action": "shell", "resource": "shop order *", "effect": "ask" },
+    { "action": "shell", "resource": "shop decide *", "effect": "ask" }
+  ]
+}

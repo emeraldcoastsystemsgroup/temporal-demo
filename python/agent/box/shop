@@ -1,0 +1,21 @@
+#!/usr/bin/python3 -I
+"""The order system's command, as the agent sees it inside its sandbox. The work is done by python/agent/gateway.py.
+
+Author: Roger Murphy <roger.murphy@emeraldcoastsystemsgroup.com>
+Version: 1.0.0
+"""
+
+import json
+import os
+import sys
+import urllib.error
+import urllib.request
+
+body = json.dumps({"words": sys.argv[1:]}).encode()
+request = urllib.request.Request(os.environ["SHOP_URL"], body, {"Content-Type": "application/json"})
+try:
+    print(urllib.request.urlopen(request, timeout=60).read().decode())
+except urllib.error.HTTPError as error:
+    sys.exit(f"shop: {error.read().decode()}")
+except OSError as error:
+    sys.exit(f"shop: the order system does not answer ({error})")
