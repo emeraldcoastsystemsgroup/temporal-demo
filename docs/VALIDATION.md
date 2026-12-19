@@ -79,6 +79,7 @@ With a local model (Qwen3.6 35B, served by vLLM) for the chat:
 | The same, with n8n handing the trial request to a workflow of its own through Temporal's HTTP API, and nothing loaded into n8n. A first run failed on two crash files of Java workers that a build had changed under them; the build now moves new files into place | 1,761 | 5 | 0 |
 | The same, with the release script's functions as activities and its order as a workflow, in place of the wrapper that ran the script from its first line. Two cases of the agent's crash test in Java pairings failed (the crashed harness's answer came back empty); run again alone, all four pairings passed. That test goes with the outside agents in the next change | 1,746 | 5 | 2 |
 | The same, with the agent's loop run by the workflow in both languages, in place of the outside agents. Fewer tests: those of the outside agents went with them. A first run hung after the agent's tests: one of them left the shared test server unable to skip time, and now has a server of its own | 1,540 | 5 | 0 |
+| The same, with handles: each agent's data sealed under its own key, only handles in workflow state and history, and keys rotated by epoch, in both languages | 1,577 | 5 | 0 |
 
 On the clean machine the skipped tests are those of the Codex, Cline and Antigravity harnesses: separate programs that
 setup does not install. The five skipped on 18 December are the tests of the trainer of a language model, which the

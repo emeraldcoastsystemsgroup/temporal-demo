@@ -236,6 +236,7 @@ The pages listen on 127.0.0.1 only. They answer only at `localhost` or `127.0.0.
 | [Distributed systems](docs/DISTRIBUTED.md) | A split network, a power cut, a rush, fairness and limits: what was measured, and what it teaches |
 | [Integrations](docs/INTEGRATIONS.md) | Tickets worked on by a workflow, and the connector that reads a product's own API description |
 | [The agent chat](docs/AGENT.md) | The loop as a workflow, a person's say, the large values, the sandbox and the models |
+| [An agent's data, by handle](docs/HANDLES.md) | Each agent's data readable only by its own worker, the history holding only handles, and keys rotated by epoch; what it does not do |
 | [Performance](docs/PERFORMANCE.md) | Where the time goes, comparing models, choosing the default |
 | [A training run that can go back](docs/TRAINING.md) | A LoRA on a small language model, trained from a Delta Lake table with checkpoints: what the table keeps, what the run adds, the page, and what was measured |
 | [One demo, two languages](docs/LANGUAGES.md) | The workflows and steps in Python and in Java: how to run either, what is written so far, how the two are kept the same, and where the SDKs differ |

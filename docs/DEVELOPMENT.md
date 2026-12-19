@@ -25,6 +25,7 @@ no prefix: `from tour.shared import connect`, `python -m tour.worker`.
 | `python/tickets/` | Tickets worked on by a workflow: the workflow and its sweep, the way from a webhook to it (`door.py`), and what prepares the ticket system (`attach.py`) |
 | `python/busy/` | Two queues with too much to do: jobs of two customers, and prices from a partner that refuses more than five requests a second |
 | `python/script/` | An ordinary release script (`release.py`), its functions as activities, and the workflow that calls them |
+| `python/handles/` | An agent's data readable only by its own worker: one keyring for each agent (`keys.py`), its values sealed beside Temporal (`sealed.py`), and a workflow whose state and history hold only handles (`workflow.py`, `activities.py`); [An agent's data, by handle](HANDLES.md) |
 | `python/agent/` | The AI agent, whose loop is a workflow: the conversation and the loop of each post (`workflows.py`), the model call, the ordinary tools and the privileged ones (`activities.py`), the tools on offer and which need a person (`toolbox.py`), the sandbox they run in (`sandbox.py`, `box/`), the large values kept beside the history (`blobs.py`), the order system (`shop.py`) and the names and values they share (`shared.py`); the models to choose from and the call of one (`providers.toml`, `models.py`, `setup.py`, `stream.py`), the actions and their outcomes (`actions.py`), the record read back (`history.py`) and counted (`analysis.py`), the comparison (`rerun.py`, `compare.py`) and the monthly check (`tune.py`) |
 | `python/releases/` | One invoice process in three versions, the release steps (`deploy.py`) and the replay check (`check.py`) |
 | `python/payroll/` | A payroll run whose data is encrypted before it leaves the worker |
@@ -32,7 +33,7 @@ no prefix: `from tour.shared import connect`, `python -m tour.worker`.
 | `python/batch/` | Hundreds of statements, one child process each, with a limit on how many run at once; one that fails is counted and the rest go on |
 | `python/training/` | A LoRA trained in segments, with a checkpoint after each. The workflow leaves bad sections out and goes back to the checkpoint before their first use (`workflows.py`); the steps are the same for every trainer (`activities.py`, `trainer.py`); the data is a Delta Lake table (`data.py`). Two trainers: a language model on a graphics card (`gpu.py`, rows from `dolly.py`) and a small one in plain Python for the tests (`small.py`, `lora.py`, `checkpoints.py`) |
 | `java/blocks/` | The building blocks in Java, one class for each Python module a Java feature needs: step settings (`Policy`), cancelling (`Cancel`), a person's decision (`Human`, `HumanTask`, `AsksAPerson`), messages (`Inbox`, `TakesMessages`), undo steps (`Undo`), heartbeats (`Work`), the locked JSON store (`Store`), numbers written as Python writes them (`Numbers`), the settings and the connection (`Settings`, `Connect`), the worker runner (`Runner`, `Args`) and the listing the contract check reads (`Contract`) |
-| `java/<feature>/` | The same feature in Java, for `tour`, `training`, `purchase`, `pipeline`, `batch`, `reports`, `payroll`, `busy`, `releases`, `n8n` and `script` so far ([the list](LANGUAGES.md#what-is-written-in-which-language)). A Java worker polls the Python task queue's name with `-java` after it |
+| `java/<feature>/` | The same feature in Java, for `tour`, `training`, `purchase`, `pipeline`, `batch`, `reports`, `payroll`, `busy`, `releases`, `n8n`, `script` and `handles` so far ([the list](LANGUAGES.md#what-is-written-in-which-language)). A Java worker polls the Python task queue's name with `-java` after it |
 | `java/build.gradle`, `java/gradlew`, `bin/java` | One Gradle project for all the Java, built for Java 8 with warnings as errors. `./bin/java build` builds it with the Gradle wrapper; `./bin/java <class> ...` runs a class with the built libraries |
 | `typescript/training/` | The training workflow again in TypeScript, calling the same steps |
 | `demo/maps.py` | Each business process as a map of boxes, and where one run is on it: the Business processes page and the Process monitor draw it (`process-map.js`) |
@@ -116,6 +117,9 @@ PYTHONPATH=python .venv-gpu/bin/python -m training.worker --gpu    # with a grap
 python -m training.start --real --junk 300      # a LoRA on a language model; 12 answers are junk
 python -m training.start --spoiled 100 --typescript   # the workflow in TypeScript; needs `npm run worker` in typescript/training
 python -m training.start --spoiled 100 --java         # the workflow in Java; needs its worker, see docs/TRAINING.md
+
+python -m handles.worker --agent a         # agent a's worker, with a's keys and no other; see docs/HANDLES.md
+python -m handles.start --agent a "some text"    # seal it, work on it by handle, open the result
 
 ./bin/java build                                      # the Java, once and after a change; needs a JDK, 17 or newer
 ./bin/java docs                                       # the Java's documentation, with javadoc's strict checks

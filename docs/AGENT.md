@@ -73,6 +73,8 @@ A reference is a `BlobRef`: the value's SHA-256, a key epoch, and the conversati
 `python/agent/state/blobs/<conversation>/<sha256>`. A value is written once, never changed, and checked against its
 name when it is read back. The key epoch is 0, which means in the clear; it is there so that the values can be
 encrypted for each conversation, with keys that rotate, without another change to the workflow.
+[An agent's data, by handle](HANDLES.md) shows how: the same store and the same `BlobRef`, with each agent's values
+sealed under its own keys, an epoch for each key, and only the agent's own worker able to open them.
 
 The pages, the comparisons and the replay tests read the values back through the same references. Every activity is
 stateless: what it needs is in its input or in that store, so any worker on this computer can take any step.

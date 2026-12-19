@@ -104,7 +104,7 @@ public final class Shared {
     /** The value's SHA-256, in hex. It is the value's name. */
     public String cid = "";
 
-    /** Always 0 for now: the values are not encrypted yet. */
+    /** 0: in the clear, as the agent's own values are. {@code handles} seals under epoch n, the key {@code epoch-n}. */
     public int keyEpoch;
 
     /** The conversation the value belongs to. Each conversation's values are in a folder of their own. */

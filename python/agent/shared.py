@@ -79,7 +79,7 @@ class BlobRef:
 
     cid: str
     key_epoch: int = 0
-    """Always 0 for now: the values are not encrypted yet."""
+    """0: in the clear, as the agent's own values are. ``handles`` seals under epoch n, the key named ``epoch-n``."""
     scope: str = ""
     """The conversation the value belongs to. Each conversation's values are in a folder of their own."""
 

@@ -33,7 +33,7 @@ build-backend = "setuptools.build_meta"
 # The Python packages that hold Temporal work are in python/. The pages and the stand-in services are at the top.
 [tool.setuptools.packages.find]
 where = ["python", "."]
-include = ["blocks*", "tour*", "purchase*", "pipeline*", "agent*", "releases*", "payroll*", "reports*", "batch*", "training*", "services*", "business*", "n8n*", "script*", "live*", "connect*", "tickets*", "busy*", "demo*"]
+include = ["blocks*", "tour*", "purchase*", "pipeline*", "agent*", "releases*", "payroll*", "reports*", "batch*", "training*", "services*", "business*", "n8n*", "script*", "handles*", "live*", "connect*", "tickets*", "busy*", "demo*"]
 
 [tool.setuptools.package-data]
 demo = ["static/*.html", "static/css/*", "static/js/*/*.js"]
@@ -61,7 +61,7 @@ convention = "google"
 [tool.mypy]
 python_version = "3.12"
 strict = true
-packages = ["blocks", "tour", "purchase", "pipeline", "agent", "releases", "payroll", "reports", "batch", "training", "services", "business", "n8n", "script", "live", "connect", "tickets", "busy", "demo", "tools"]
+packages = ["blocks", "tour", "purchase", "pipeline", "agent", "releases", "payroll", "reports", "batch", "training", "services", "business", "n8n", "script", "handles", "live", "connect", "tickets", "busy", "demo", "tools"]
 mypy_path = "python"
 exclude = ["/state/"]
 

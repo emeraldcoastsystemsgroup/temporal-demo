@@ -7,7 +7,9 @@
  * value that changed, and a value read back is checked against its name.
  *
  * The files are `STATE_DIR/blobs/<scope>/<sha256>`, one folder for each conversation, the same files Python writes and
- * reads: a value one language kept, the other reads. `key_epoch` is 0: the values are not encrypted yet.
+ * reads: a value one language kept, the other reads. `key_epoch` is 0: the agent's values are not encrypted yet.
+ * `handles` keeps sealed values with the same store, in a folder of its own and under the epoch of the key that sealed
+ * them (`java/handles/Sealed.java`).
  *
  * @author Roger Murphy <roger.murphy@emeraldcoastsystemsgroup.com>
  * @version 1.0.0
@@ -71,9 +73,23 @@ public final class Blobs {
    * @throws IllegalArgumentException The scope cannot be the name of a folder (a {@code ValueError} in Python).
    */
   public static BlobRef put(byte[] data, String scope) {
+    return put(data, scope, EPOCH, Shared.STATE_DIR);
+  }
+
+  /**
+   * Keep a value, once, in another folder and under the epoch of the key that sealed it.
+   *
+   * @param data The value, as it is to be kept: in the clear, or already sealed.
+   * @param scope What it belongs to: a conversation, or an agent.
+   * @param epoch The key epoch it is sealed with. 0: in the clear.
+   * @param folder The folder that holds {@code blobs/}.
+   * @return The reference to it.
+   * @throws IllegalArgumentException The scope cannot be the name of a folder (a {@code ValueError} in Python).
+   */
+  public static BlobRef put(byte[] data, String scope, int epoch, Path folder) {
     String cid = sha256(data);
-    BlobRef ref = new BlobRef(cid, EPOCH, scope);
-    Path path = path(ref);
+    BlobRef ref = new BlobRef(cid, epoch, scope);
+    Path path = path(ref, folder);
     if (!Files.exists(path)) {
       try {
         Files.createDirectories(path.getParent());
@@ -96,9 +112,21 @@ public final class Blobs {
    * @throws BlobError It is not there, or it is another one.
    */
   public static byte[] get(BlobRef ref) {
+    return get(ref, Shared.STATE_DIR);
+  }
+
+  /**
+   * Read a value back from another folder, and check that it is the one the reference names.
+   *
+   * @param ref The reference.
+   * @param folder The folder that holds {@code blobs/}.
+   * @return The value, as it was kept.
+   * @throws BlobError It is not there, or it is another one.
+   */
+  public static byte[] get(BlobRef ref, Path folder) {
     byte[] data;
     try {
-      data = Files.readAllBytes(path(ref));
+      data = Files.readAllBytes(path(ref, folder));
     } catch (IOException gone) {
       throw new BlobError("the value " + Text.first(ref.cid, 12) + " of " + ref.scope + " is not kept here any more");
     }
@@ -164,10 +192,22 @@ public final class Blobs {
    * @throws IllegalArgumentException The scope or the name cannot be part of a path.
    */
   public static Path path(BlobRef ref) {
+    return path(ref, Shared.STATE_DIR);
+  }
+
+  /**
+   * Find a value's file in another folder.
+   *
+   * @param ref The reference.
+   * @param folder The folder that holds {@code blobs/}.
+   * @return The file.
+   * @throws IllegalArgumentException The scope or the name cannot be part of a path.
+   */
+  public static Path path(BlobRef ref, Path folder) {
     if (!SCOPE.matcher(ref.scope).matches() || !NAME.matcher(ref.cid).matches()) {
       throw new IllegalArgumentException(ref.scope + "/" + ref.cid + " is not a value's name");
     }
-    return Shared.STATE_DIR.resolve("blobs").resolve(ref.scope).resolve(ref.cid);
+    return folder.resolve("blobs").resolve(ref.scope).resolve(ref.cid);
   }
 
   private static String sha256(byte[] data) {

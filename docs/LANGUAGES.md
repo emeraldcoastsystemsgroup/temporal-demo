@@ -76,6 +76,7 @@ The Java workers the pages start take at most `JAVA_MEMORY` of memory each (`384
 | `batch` | `BatchWorkflow`, `StatementWorkflow` | 2 | yes | 2 workflows, 2 steps |
 | `business` | `OnboardingWorkflow`, `OrderToCashWorkflow`, `SubscriptionWorkflow` | 12 | yes | 3 workflows, 12 steps |
 | `busy` | `JobWorkflow`, `QuoteWorkflow` | 2 | yes | 2 workflows, 2 steps |
+| `handles` | `HandleWorkflow` | 1 | yes | 1 workflow, 1 step |
 | `live` | `IncidentWorkflow`, `LiveOrderWorkflow`, `ReleaseWorkflow` | 9 | yes | 3 workflows, 9 steps |
 | `n8n` | `TrialRequestWorkflow` | 4 | yes | 1 workflow, 4 steps |
 | `payroll` | `PayrollWorkflow` | 2 | yes | 1 workflow, 2 steps |
