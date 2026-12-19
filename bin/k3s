@@ -2,7 +2,7 @@
 # The demonstration's own Kubernetes (k3s in the container temporal-k3s), and the microservices and workers in it.
 #
 #   bin/k3s up                 start it, and deploy everything
-#   bin/k3s deploy             build the image from the code as it is now, and apply k3s/*.yaml: what a pipeline does
+#   bin/k3s deploy             build the images from the code as it is now, and apply k3s/*.yaml: what a pipeline does
 #   bin/k3s status             the pods
 #   bin/k3s logs <name>        follow one, for example: bin/k3s logs general-worker
 #   bin/k3s kubectl <words>    any kubectl command
@@ -61,27 +61,36 @@ tickets_account() {
    gitea generate-access-token --username temporal --token-name "demo-$(date +%s)" --scopes all --raw | tail -1 >"$key")
 }
 
-# Build the image from the code, copy it into k3s, and apply every manifest. Returns when the new pods are ready.
-deploy() {
-  local tag temporal_address
-  docker build --quiet --file "$here/k3s/Dockerfile" --tag temporal-demo:latest "$here" >/dev/null
-  # The image's own id is its tag, so a changed image is a changed YAML, and Kubernetes rolls it out.
-  tag="$(docker image inspect temporal-demo:latest --format '{{.Id}}' | cut -c8-19)"
-  if ! docker exec "$node" ctr images ls -q | grep -q "temporal-demo:$tag"; then
-    docker tag temporal-demo:latest "temporal-demo:$tag"
-    docker save "temporal-demo:$tag" | docker exec -i "$node" ctr images import - >/dev/null
-    docker rmi "temporal-demo:$tag" >/dev/null
+# Build one of this project's images from the code and copy it into k3s, unless that build is there. $1 is the image's
+# name, $2 its Dockerfile. Prints the tag: the image's own id, so a changed image is a changed YAML, and Kubernetes
+# rolls it out.
+build_image() {
+  local tag
+  docker build --quiet --file "$2" --tag "$1:latest" "$here" >/dev/null
+  tag="$(docker image inspect "$1:latest" --format '{{.Id}}' | cut -c8-19)"
+  if ! docker exec "$node" ctr images ls -q | grep -q "$1:$tag"; then
+    docker tag "$1:latest" "$1:$tag"
+    docker save "$1:$tag" | docker exec -i "$node" ctr images import - >/dev/null
+    docker rmi "$1:$tag" >/dev/null
   fi
+  echo "$tag"
+}
+
+# Build the images from the code, copy them into k3s, and apply every manifest. Returns when the new pods are ready.
+deploy() {
+  local tag java_tag temporal_address
+  tag="$(build_image temporal-demo "$here/k3s/Dockerfile")"
+  java_tag="$(build_image temporal-demo-java "$here/k3s/java.Dockerfile")"
   copy_image "$n8n_image" "n8n into Kubernetes (once, about 1.3 GB)"
   copy_image "$tickets_image" "the ticket system into Kubernetes (once, about 180 MB)"
   temporal_address="$(docker inspect temporal-frontend --format '{{(index .NetworkSettings.Networks "temporal-network").IPAddress}}')"
   sed "s/TEMPORAL_IP/$temporal_address/" "$here/k3s/cluster.yaml" | kube apply -f - >/dev/null
   make_secret payments-key
   make_secret tickets-hook
-  for file in services workers n8n tickets shop; do
+  for file in services workers workers-java n8n tickets shop; do
     cat "$here/k3s/$file.yaml"
     echo ---
-  done | sed "s/IMAGE_TAG/$tag/" | kube apply -f - >/dev/null
+  done | sed -e "s/IMAGE_TAG/$tag/" -e "s/JAVA_TAG/$java_tag/" | kube apply -f - >/dev/null
   for name in $(kube get deployments -n business -o name); do
     kube rollout status "$name" -n business --timeout=180s
   done
@@ -103,7 +112,7 @@ case "${1:-status}" in
     compose up -d --quiet-pull
     wait_for_kubernetes
     deploy
-    echo "Ready: http://127.0.0.1:8400/business (after: python -m demo)"
+    echo "Ready: http://127.0.0.1:8400/python/business, or /java/business (after: python -m demo)"
     ;;
   deploy) deploy ;;
   status) kube get pods -n business -o wide; kube get pods -n shop -o wide ;;

@@ -88,7 +88,9 @@ async def script_run(stage: Stage, run: Run, params: dict[str, Any]) -> None:
     script = written.program("script")[1]  # the script as this language's worker names it
     process = new_id("script")
     version = process.removeprefix("script-")
-    await attach.start(stage.client, script, process, version)
+    # The job holds the arguments and the first step, which the Python wrapper reads from the Python script; the
+    # worker of the chosen language then runs its own copy of the script, which comes to the same steps.
+    await attach.start(stage.client, languages.FIRST.program("script")[1], process, version)
     run.workflow_id = process
     file = f"{written.key}/{script.partition(':')[0].replace('.', '/')}.{written.extension}"
     run.say(f"Started {file} for version {version}. The file knows nothing about Temporal.", "step")

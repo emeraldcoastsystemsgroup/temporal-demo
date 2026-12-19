@@ -50,6 +50,11 @@ The same program (`python/business/worker.py`) runs in three roles, each on its 
 | `payments-worker` | Kubernetes, one pod | The only worker that has the payment provider's key |
 | Finance worker | This computer, beside the finance system | The only one that can reach it. It connects out to Temporal, so the firewall stays closed, and it takes one step at a time |
 
+The same roles are written in Java (`java/business/Worker.java`). In Kubernetes they are `general-worker-java` and
+`payments-worker-java` (`k3s/workers-java.yaml`, image `k3s/java.Dockerfile`), on the same task queues with `-java` at
+the end. With Java chosen on the page, a business process runs on them. A Java pod takes 200 to 230 MB, a Python one
+less than 100 MB, so the three Java pods take about 0.7 GB of the cluster's 3 GB.
+
 ## The services and their faults
 
 The services (`services/`) answer over HTTP, and keep the answer to each request under its `Idempotency-Key`, so a
@@ -61,7 +66,7 @@ transaction as the change that caused them and sent afterwards. Each service can
 
 ```bash
 bin/k3s up                 # start it and deploy everything; the first time copies n8n in, about 1.3 GB
-bin/k3s deploy             # after changing code or YAML: build the image and roll it out
+bin/k3s deploy             # after changing code or YAML: build both images, Python's and Java's, and roll them out
 bin/k3s status             # the pods
 bin/k3s logs payments      # follow one
 bin/k3s kubectl get all -n business

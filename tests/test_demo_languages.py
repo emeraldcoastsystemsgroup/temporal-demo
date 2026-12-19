@@ -44,6 +44,7 @@ from demo import languages, observe, workers
 from demo.app import app, pages
 from demo.scenarios import Run, Scenario, Scenarios, Stage
 from demo.workers import WorkerPool
+from script import release
 from tests.languages import java_missing, own_server
 from tour.shared import Order, next_order_id
 
@@ -903,6 +904,19 @@ async def test_an_order_placed_with_java_chosen_is_carried_out_by_a_java_worker(
         assert placed.task_queue == "orders-java"
         assert [(worker.kind, worker.language) for worker in pool.live()] == [("orders", "java")]
         assert "tour.Worker" in command_line(pool, "w1"), "a real Java process did the work"
+
+
+@pytest.mark.skipif(bool(java_missing()), reason=java_missing())
+async def test_the_release_script_started_from_the_java_page_is_carried_out_by_java_s_copy_of_it(
+    env: WorkflowEnvironment, state_dir: Path, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setenv("SCRIPT_STATE", str(tmp_path))  # where the Java script notes what it did
+    monkeypatch.setattr(release, "LOG", tmp_path / "release.log")  # where the page reads it
+    async with pages_on(env, state_dir, monkeypatch) as (page, pool):
+        run = await finished(page, (await page.post("/api/scenarios/script")).json(), within=120)
+        assert run["state"] == "done", run["lines"]
+        assert run["parts"] == {"script": "java"}
+        assert [(worker.kind, worker.language) for worker in pool.live()] == [("script", "java")]
 
 
 @pytest.mark.skipif(bool(java_missing()), reason=java_missing())
