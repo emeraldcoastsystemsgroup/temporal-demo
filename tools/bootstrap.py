@@ -243,6 +243,31 @@ def chat_harness(python: Path) -> None:
         print(f"The chat's harness was not installed ({error}); later: python -m agent.install", flush=True)
 
 
+def java_programs() -> None:
+    """Build the demo's Java programs where this computer can. Without a JDK it says so, and the rest goes on.
+
+    The demo runs in Python without them. With them the pages offer Java in their list of languages. Nothing is
+    built while the last build is newer than every file of ``java/``.
+    """
+    launcher = str(ROOT / "bin" / "java")
+    sources = [*(ROOT / "java").glob("*/*.java"), *(ROOT / "java").glob("*.gradle")]
+    built = sorted((ROOT / "java" / "build" / "install" / "temporal-demo" / "lib").glob("temporal-demo-*.jar"))
+    if not sources or (built and built[-1].stat().st_mtime >= max(source.stat().st_mtime for source in sources)):
+        return  # nothing to build, or nothing has changed since the last build
+    try:
+        can_build = subprocess.run([launcher, "can-build"], cwd=ROOT, capture_output=True, timeout=60).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        can_build = False
+    if not can_build:
+        print("The Java workers are not built: no JDK (11 or newer) is here. Later: ./bin/java build", flush=True)
+        return
+    print("Building the Java workers.", flush=True)
+    try:
+        run(launcher, "build")
+    except (OSError, subprocess.SubprocessError) as error:
+        print(f"The Java workers were not built ({error}); later: ./bin/java build", flush=True)
+
+
 def bring_along(root: Path = ROOT) -> list[str]:
     """Bring what git does not track from a package's old folder to its new one in ``python/``.
 
@@ -292,6 +317,7 @@ def main() -> int:
     parser.add_argument("--dev", action="store_true", help="include test and lint tools")
     parser.add_argument("--no-agent", action="store_true", help="skip the optional chat harness download")
     parser.add_argument("--no-docker", action="store_true", help="do not require Docker (enough for the checks)")
+    parser.add_argument("--no-java", action="store_true", help="skip the build of the Java workers")
     options = parser.parse_args()
     try:
         preflight(docker=not options.no_docker)
@@ -301,6 +327,8 @@ def main() -> int:
         temporal_cli()
         if not options.no_agent:
             chat_harness(python)
+        if not options.no_java:
+            java_programs()
         print("Setup ready.", flush=True)
     except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as error:
         print(f"Setup failed: {error}", file=sys.stderr)

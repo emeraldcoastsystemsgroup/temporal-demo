@@ -46,6 +46,14 @@ async def test_waiting_for_a_button_times_out() -> None:
         (["python", "-m", "training.worker", "--name", "tr1"], "training"),
         (["/x/.venv-gpu/bin/python", "-u", "-m", "training.worker", "--gpu", "--name", "g1"], "training-gpu"),
         (["bash", "-c", "python -m tour.worker"], None),
+        (["/usr/bin/java", "-Xmx384m", "-cp", "/x/lib/*", "tour.Worker", "--name", "w2", "--grace", "10"], "orders"),
+        (["java", "-cp", "/x/lib/*", "releases.Worker", "--build", "v1", "--name", "v1-1"], "invoices-v1"),
+        (["java", "-cp", "/x/lib/*", "business.Worker", "--role", "finance"], "finance"),
+        (["java", "-cp", "/x/lib/*", "busy.Worker", "--part", "quotes"], "busy-quotes"),
+        (["java", "-cp", "/x/lib/*", "training.Worker", "--name", "tr2"], "training"),
+        (["java", "-cp", "/x/lib/*", "tour.Start", "--amount", "5000"], None),
+        (["java", "-cp", "/x/lib/*", "tour.Worker", "--queue", "tour.worker-test-12ab34cd"], None),
+        (["bash", "-c", "java -cp x tour.Worker"], None),
     ],
 )
 def test_worker_processes_are_recognised_by_command_line(argv: list[str], kind: str | None) -> None:
@@ -90,6 +98,13 @@ async def test_the_timeline_marks_loops_branches_and_an_open_decision(env, purch
     assert decision.state == "waiting" and decision.options == ["approve", "reject"]
     await handle.execute_update(PurchaseWorkflow.decide, "reject")
     await handle.result()
+
+
+def test_a_run_shows_the_language_it_was_started_in_and_who_carried_out_what() -> None:
+    run = Run("r1", "happy", "?", "!")
+    assert (run.as_dict()["language"], run.as_dict()["parts"]) == ("python", {})
+    run.language, run.parts["tour"] = "java", "java"
+    assert (run.as_dict()["language"], run.as_dict()["parts"]) == ("java", {"tour": "java"})
 
 
 def test_every_demonstration_has_its_own_key_and_something_to_press() -> None:

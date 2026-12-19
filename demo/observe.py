@@ -74,7 +74,7 @@ async def task_queue(client: Client, name: str) -> dict[str, Any]:
 
     Args:
         client: The connection to Temporal.
-        name: The queue's name.
+        name: The queue's real name: ``languages.named`` gives the one of the language that carries out a run.
 
     Returns:
         The pollers and the number of tasks that wait.

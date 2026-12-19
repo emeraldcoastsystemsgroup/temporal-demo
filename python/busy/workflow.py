@@ -16,11 +16,21 @@ from temporalio.exceptions import ApplicationError
 with workflow.unsafe.imports_passed_through():
     import httpx
 
+    from blocks.policy import STEPS_QUEUE
     from blocks.settings import ROOT
 
     from .shared import JOB_SECONDS, PARTNER, Job, Quote
 
 TWICE_A_SECOND = RetryPolicy(initial_interval=timedelta(seconds=0.5), backoff_coefficient=1.0)
+
+
+def _steps_queue() -> str | None:
+    """Read from the run's memo which task queue its step is asked for on: see ``blocks.policy.STEPS_QUEUE``.
+
+    Returns:
+        The task queue, or None when the memo names none: then the step is asked for on the run's own.
+    """
+    return workflow.memo_value(STEPS_QUEUE, default=None, type_hint=str)
 
 
 @activity.defn
@@ -73,7 +83,11 @@ class JobWorkflow:
             Whose job was done.
         """
         return await workflow.execute_activity(
-            do_job, job, start_to_close_timeout=timedelta(seconds=10), summary=f"A job for {job.customer}"
+            do_job,
+            job,
+            start_to_close_timeout=timedelta(seconds=10),
+            summary=f"A job for {job.customer}",
+            task_queue=_steps_queue(),
         )
 
 
@@ -97,4 +111,5 @@ class QuoteWorkflow:
             start_to_close_timeout=timedelta(seconds=10),
             retry_policy=TWICE_A_SECOND,
             summary="Ask the partner for a price",
+            task_queue=_steps_queue(),
         )

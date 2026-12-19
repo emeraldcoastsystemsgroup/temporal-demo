@@ -31,6 +31,7 @@ case "${1:-start}" in
     echo 'Usage: ./bin/demo [start|stop|status|setup|check|test]'
     echo 'start (default): prepare dependencies, start the demo, and open its pages.'
     echo 'check: run local lint, types, and isolated tests. test: run live smoke scenarios.'
+    echo 'test --language java: run them on the Java workers; every other option of tools.smoke is passed on too.'
     exit 0 ;;
   setup) shift; exec "$here/bin/setup" "$@" ;;
   check) shift; exec "$here/bin/check" "$@" ;;

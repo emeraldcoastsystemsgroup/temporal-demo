@@ -5,6 +5,9 @@
  * With kinds="agent,orders" it shows only those kinds, and the task queues of the same names unless queues="..." names
  * others, and leaves out the controls for scaling order workers. without="..." leaves out kinds and queues by name.
  *
+ * A kind of worker and a task queue are named there as Python names them. Each process is shown with the language it
+ * is written in, and each task queue under its real name, which has the ending of the chosen language: orders-java.
+ *
  * @author Roger Murphy <roger.murphy@emeraldcoastsystemsgroup.com>
  * @version 1.0.0
  */
@@ -95,19 +98,20 @@ class WorkerPanel extends HTMLElement {
   /**
    * Describe who asks for work on the queues this panel shows.
    *
-   * @param {Object[]} queues The task queues.
+   * @param {Object[]} queues The task queues: each with its real `name`, and as `base` the name Python gives it.
    * @returns {HTMLElement[]} One line for each poller and each backlog.
    */
   #pollers(queues) {
     const lines = [];
-    for (const queue of queues) {
-      if (!shown(queue.name, this.queues, this.without)) continue;
+    const mine = queues.filter((queue) => shown(queue.base ?? queue.name, this.queues, this.without));
+    const width = Math.max(11, ...mine.map((queue) => queue.name.length));
+    for (const queue of mine) {
       for (const { identity, seconds_ago: seconds } of queue.pollers) {
         lines.push(
-          el("div", seconds > 70 ? "old" : "", `${queue.name.padEnd(11)} ${identity.padEnd(22)} ${seconds}s ago`),
+          el("div", seconds > 70 ? "old" : "", `${queue.name.padEnd(width)} ${identity.padEnd(22)} ${seconds}s ago`),
         );
       }
-      if (queue.backlog) lines.push(el("div", "", `${queue.name.padEnd(11)} backlog ${queue.backlog}`));
+      if (queue.backlog) lines.push(el("div", "", `${queue.name.padEnd(width)} backlog ${queue.backlog}`));
     }
     return lines;
   }
@@ -121,12 +125,14 @@ class WorkerPanel extends HTMLElement {
   #worker(worker) {
     const item = el("li");
     const info = el("div");
+    // A server that does not say the language yet gets the line it always had.
+    const written = worker.language_title ? ` · ${worker.language_title}` : "";
     info.append(
       el("span", "name", worker.name),
       el(
         "span",
         "small muted",
-        `  ${KINDS[worker.kind] || worker.kind} · process ${worker.pid} · ` +
+        `  ${KINDS[worker.kind] || worker.kind}${written} · process ${worker.pid} · ` +
           `${worker.managed ? "started here" : "started in a terminal"} · up ${worker.uptime}s`,
       ),
     );

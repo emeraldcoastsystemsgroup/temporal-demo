@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import io
+import os
 import subprocess
 import tarfile
 from pathlib import Path
@@ -120,6 +121,96 @@ def test_a_failed_harness_download_warns_and_setup_goes_on(
     monkeypatch.setattr(bootstrap, "run", offline)
     bootstrap.chat_harness(tmp_path / "python")
     assert "python -m agent.install" in capsys.readouterr().out
+
+
+def java_checkout(root: Path, built: bool) -> None:
+    """Make a checkout with one Java file, and with or without a build that is newer than it.
+
+    Args:
+        root: The checkout.
+        built: Whether the build is there.
+    """
+    source = root / "java" / "tour" / "Worker.java"
+    source.parent.mkdir(parents=True)
+    source.write_text("")
+    if built:
+        library = root / "java" / "build" / "install" / "temporal-demo" / "lib" / "temporal-demo-1.0.0.jar"
+        library.parent.mkdir(parents=True)
+        library.write_text("")
+
+
+def java_setup(root: Path, monkeypatch: pytest.MonkeyPatch, has_jdk: bool) -> list[tuple[str, ...]]:
+    """Let the setup's Java step run without Java: keep what it asks ``bin/java`` for.
+
+    Args:
+        root: The checkout.
+        monkeypatch: Puts back what is changed here.
+        has_jdk: Whether ``bin/java can-build`` says yes.
+
+    Returns:
+        The commands the step ran, as they come.
+    """
+    asked: list[tuple[str, ...]] = []
+
+    def can_build(command: list[str], **options: object) -> subprocess.CompletedProcess[bytes]:
+        """Answer ``bin/java can-build``."""
+        asked.append(tuple(command))
+        return subprocess.CompletedProcess(command, 0 if has_jdk else 1)
+
+    monkeypatch.setattr(bootstrap, "ROOT", root)
+    monkeypatch.setattr(bootstrap.subprocess, "run", can_build)
+    monkeypatch.setattr(bootstrap, "run", lambda *command: asked.append(command))
+    return asked
+
+
+def test_setup_builds_the_java_workers_where_a_jdk_is(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+):
+    java_checkout(tmp_path, built=False)
+    asked = java_setup(tmp_path, monkeypatch, has_jdk=True)
+    bootstrap.java_programs()
+    launcher = str(tmp_path / "bin" / "java")
+    assert asked == [(launcher, "can-build"), (launcher, "build")]
+    assert capsys.readouterr().out == "Building the Java workers.\n"
+
+
+def test_a_missing_jdk_is_one_line_and_no_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+):
+    java_checkout(tmp_path, built=False)
+    asked = java_setup(tmp_path, monkeypatch, has_jdk=False)
+    bootstrap.java_programs()
+    assert asked == [(str(tmp_path / "bin" / "java"), "can-build")], "nothing is built"
+    said = capsys.readouterr().out
+    assert said.count("\n") == 1 and "no JDK" in said and "./bin/java build" in said
+
+
+def test_java_is_not_built_again_while_the_build_is_newer_than_the_code(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+):
+    java_checkout(tmp_path, built=True)
+    asked = java_setup(tmp_path, monkeypatch, has_jdk=True)
+    bootstrap.java_programs()
+    assert asked == [] and capsys.readouterr().out == ""
+    source = tmp_path / "java" / "tour" / "Worker.java"
+    newer = source.stat().st_mtime + 5
+    os.utime(source, (newer, newer))
+    bootstrap.java_programs()
+    assert [command[-1] for command in asked] == ["can-build", "build"], "a file changed since"
+
+
+def test_a_failed_java_build_warns_and_setup_goes_on(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+):
+    def broken(*command: str) -> None:
+        """Fail like a build of code that does not compile."""
+        raise subprocess.CalledProcessError(1, list(command))
+
+    java_checkout(tmp_path, built=False)
+    java_setup(tmp_path, monkeypatch, has_jdk=True)
+    monkeypatch.setattr(bootstrap, "run", broken)
+    bootstrap.java_programs()
+    assert "The Java workers were not built" in capsys.readouterr().out
 
 
 def test_setup_says_why_the_chat_is_off(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]):

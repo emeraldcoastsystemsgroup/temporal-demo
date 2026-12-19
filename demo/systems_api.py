@@ -17,6 +17,7 @@ from fastapi import APIRouter, Body, HTTPException, Request
 
 from blocks.kubernetes import NotRunningError, as_dicts
 
+from . import languages
 from .company import TITLES, Company
 
 router = APIRouter(prefix="/api/systems")
@@ -84,7 +85,7 @@ async def crash(request: Request, name: str) -> dict[str, str]:
 
 @router.post("/workers")
 async def workers(request: Request, body: Annotated[dict[str, int], Body()]) -> dict[str, int]:
-    """Run this many general workers.
+    """Run this many general workers, in the language that carries out the business processes for the request.
 
     Args:
         request: The web request.
@@ -95,7 +96,7 @@ async def workers(request: Request, body: Annotated[dict[str, int], Body()]) -> 
     """
     count = max(0, min(5, body.get("count", 1)))
     try:
-        await _company(request).kubernetes.scale("general-worker", count)
+        await _company(request).kubernetes.scale(languages.named("general-worker"), count)
     except NotRunningError as error:
         raise HTTPException(409, str(error)) from error
     return {"count": count}

@@ -9,7 +9,7 @@ from __future__ import annotations
 import asyncio
 from typing import Any
 
-from .. import observe
+from .. import languages, observe
 from ..company import QUEUES, USUAL_WORKERS
 from .base import Run, Stage
 from .business import CANCELLED, COMPLETED, compare, place, prepare, press, until_stage
@@ -91,17 +91,18 @@ async def workers_down(stage: Stage, run: Run, params: dict[str, Any]) -> None:
     if params.get("how") == "release":
         orders = [await place(stage, run, delivery_seconds=4) for _ in range(6)]
         await asyncio.sleep(1)
-        await company.kubernetes.replace("general-worker")
+        await company.kubernetes.replace(languages.named("general-worker"))
         run.say("Released: Kubernetes replaces every worker pod. Old ones finish their steps first.", "step")
         await asyncio.gather(*(stage.client.get_workflow_handle(order.order_id).result() for order in orders))
-        await company.kubernetes.settled("general-worker", USUAL_WORKERS)
+        await company.kubernetes.settled(languages.named("general-worker"), USUAL_WORKERS)
         for order in orders:
             await compare(stage, run, order.order_id, COMPLETED)
         run.say("Six orders were under way. All six finished, each one exactly once in every system.", "point")
         return
     order = await place(stage, run, delivery_seconds=2)
     await until_stage(stage, order.order_id, "on its way")
-    for pod in [pod for pod in await company.kubernetes.pods() if pod.app == "general-worker"]:
+    workers = languages.named("general-worker")
+    for pod in [pod for pod in await company.kubernetes.pods() if pod.app == workers]:
         await company.kubernetes.crash(pod.name)
         run.say(f"Killed {pod.name} (kill -9).", "error")
     run.say("No worker is left. The carrier delivers now and sends its message anyway; Temporal keeps it.", "warn")
@@ -124,7 +125,7 @@ async def finance_offline(stage: Stage, run: Run, params: dict[str, Any]) -> Non
     order = await place(stage, run)
     following = asyncio.create_task(stage.follow(run, order.order_id))
     await until_stage(stage, order.order_id, "posting the invoice")
-    queue = await observe.task_queue(stage.client, QUEUES["finance"])
+    queue = await observe.task_queue(stage.client, languages.named(QUEUES["finance"]))
     run.say(f"The order is paid and delivered. {queue['backlog']} invoice waits in the queue {queue['name']}.", "warn")
     await press(run, "back", "Start the finance worker")
     stage.pool.start("finance")

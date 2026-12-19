@@ -6,7 +6,7 @@
 set -euo pipefail
 here="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$here"
-./bin/setup --dev --no-docker
+./bin/setup --dev --no-docker --no-java
 .venv/bin/ruff check .
 .venv/bin/ruff format --check .
 .venv/bin/mypy

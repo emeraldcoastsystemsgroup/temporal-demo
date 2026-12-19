@@ -7,7 +7,7 @@
  * @author Roger Murphy <roger.murphy@emeraldcoastsystemsgroup.com>
  * @version 1.0.0
  */
-import { api, every } from "../lib/api.js";
+import { api, every, request } from "../lib/api.js";
 import { button, el, render } from "../lib/dom.js";
 
 /** The files of one conversation. */
@@ -85,7 +85,7 @@ class WorkspaceView extends HTMLElement {
    * @returns {Promise<string>} Its text.
    */
   async #read(name) {
-    const answer = await fetch(`${this.path}/${name.split("/").map(encodeURIComponent).join("/")}`);
+    const answer = await request(`${this.path}/${name.split("/").map(encodeURIComponent).join("/")}`);
     return answer.ok ? answer.text() : "It is not there any more.";
   }
 

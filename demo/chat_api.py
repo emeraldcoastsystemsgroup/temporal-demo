@@ -41,7 +41,7 @@ from agent.shared import INSIDE, MODEL_DOWN, STATE_DIR, Entry, Post, conversatio
 from agent.start import new_chat, post_inside, post_outside
 from agent.workflows import ConversationWorkflow
 
-from . import chat_store, observe
+from . import chat_store, languages, observe
 from .workers import WorkerPool
 
 router = APIRouter(prefix="/api/chat")
@@ -69,6 +69,10 @@ MOST_SHOWN = 200_000
 
 PROCESSES_READY = {"harness": 1, "agent": 2, "orders": 1, "purchases": 1}
 """What a conversation needs: the harness, two agent workers so one can be lost, and the workers orders run on."""
+
+SHOP = {"orders", "purchases"}
+"""The kinds of worker that serve the agent's shop. The shop starts its orders and purchase requests itself, on Python's
+task queues, so these are Python's whatever language the agent's own workers are."""
 
 
 def _client(request: Request) -> Client:
@@ -202,7 +206,10 @@ async def post(request: Request, body: JsonBody) -> dict[str, Any]:
     if harness.program is None:
         raise HTTPException(409, f"{harness.label} is not installed: {harness.get}")
     pool.ensure_library()
-    started = {kind: pool.ensure(kind, count) for kind, count in PROCESSES_READY.items()}
+    started = {
+        kind: pool.ensure(kind, count, languages.DEFAULT if kind in SHOP else None)
+        for kind, count in PROCESSES_READY.items()
+    }
     if started["harness"]:
         async with connect_to(harness.id) as connection:
             await connection.ready()

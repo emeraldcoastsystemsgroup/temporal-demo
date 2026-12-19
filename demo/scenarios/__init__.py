@@ -8,6 +8,9 @@ Kubernetes (``services/``); the agent's model is whichever ``.env`` offers.
 Decisions by a person are not taken here: a waiting workflow shows its own buttons on the watch screen (see
 ``demo.timeline`` and ``blocks.human``), so the same buttons work for any workflow, started from anywhere.
 
+A run is carried out by the workers of the language its visitor chose (``demo.languages``), part by part: a part that
+is not written in that language runs in Python, and the run says so.
+
 Modules: ``base`` is what every demonstration is made of. ``orders``, ``processes``, ``agent`` and ``platform`` hold
 the first page's scripts; ``business``, ``failures``, ``attached`` and ``pods`` hold the business page's;
 ``distributed``, ``tickets`` and ``training`` hold those of the pages with their names. This one is the catalogue.
@@ -26,6 +29,7 @@ from temporalio.client import Client
 
 from purchase.shared import AUTO_APPROVE_LIMIT
 
+from .. import languages
 from ..workers import WorkerPool
 from . import agent, attached, business, distributed, failures, orders, platform, pods, processes, tickets, training
 from .base import Button, Run, Scenario, Stage
@@ -243,6 +247,7 @@ class Scenarios:
         """
         scenario = self.catalog[key]
         run = Run(id=f"r{next(self._ids)}", scenario=key, question=scenario.question, answer=scenario.answer)
+        run.language = languages.chosen().key  # the request's choice; from here on the run keeps its own
         self.runs[run.id] = run
         task = asyncio.create_task(self._guard(run, scenario, params))
         self._tasks.add(task)
@@ -250,8 +255,14 @@ class Scenarios:
         return run
 
     async def _guard(self, run: Run, scenario: Scenario, params: dict[str, Any]) -> None:
-        """Run a scenario's script; any error ends the run as failed, with the error narrated."""
+        """Run a scenario's script; any error ends the run as failed, with the error narrated.
+
+        The run's language is fixed here, in the run's own task, before the script starts: what another request
+        chooses meanwhile does not reach it.
+        """
+        languages.choose(run.language, lambda text: run.say(text, "warn"), run.parts)
         try:
+            await languages.look()
             await scenario.body(self.stage, run, params)
             run.state = "done"
         except Exception as error:  # noqa: BLE001 - shown to the presenter instead of lost in a log

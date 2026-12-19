@@ -55,7 +55,7 @@ class Pool:
 
     def live(self) -> list[Any]:
         """List the one worker there is."""
-        return [SimpleNamespace(kind="training", name="tr1", pid=1, managed=False)]
+        return [SimpleNamespace(kind="training", name="tr1", pid=1, managed=False, language="python")]
 
 
 @pytest.fixture(autouse=True)

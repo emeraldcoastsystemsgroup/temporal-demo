@@ -139,6 +139,13 @@ status-bar {
   font-size: 13px;
   color: var(--muted);
 }
+language-choice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  white-space: nowrap;
+}
 status-bar .item b {
   color: var(--ink);
   font-weight: 600;

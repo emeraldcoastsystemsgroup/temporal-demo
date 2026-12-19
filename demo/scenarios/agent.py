@@ -14,7 +14,7 @@ from agent.install import OPENCODE
 from agent.shared import INSIDE, MODEL_DOWN, OUTSIDE, STATE_DIR, Post, conversation_id
 from agent.start import new_chat, post_inside, post_outside
 
-from .. import chat_store, observe
+from .. import chat_store, languages, observe
 from .base import Run, Stage
 
 STOCK_QUESTION = "Ask the warehouse how many laptops are in stock, then tell me in one sentence."
@@ -29,7 +29,8 @@ async def _ask(stage: Stage, run: Run, view: str, text: str) -> tuple[str, str]:
     async with OpenCode() as harness:
         await harness.ready()
     stage.workers_ready(run, "agent", at_least=2)
-    stage.workers_ready(run, "orders")
+    # The harness's shop tool starts its orders itself, on Python's task queue, whatever language the agent's worker is.
+    stage.workers_ready(run, "orders", language=languages.DEFAULT)
     chat = new_chat()
     if view == INSIDE:
         workflow_id = (await post_inside(stage.client, Post(chat, 1, text))).id

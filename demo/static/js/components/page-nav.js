@@ -1,8 +1,12 @@
 /** <page-nav>: the tabs to every page, the same on all of them, and the two tools that open in a tab of their own.
  *
+ * It also puts the list of languages into the page's header, at its end: every page has these tabs, so every page
+ * gets the list.
+ *
  * @author Roger Murphy <roger.murphy@emeraldcoastsystemsgroup.com>
  * @version 1.0.0
  */
+import "./language-choice.js";
 import { el, render } from "../lib/dom.js";
 
 const PAGES = [
@@ -37,6 +41,8 @@ class PageNav extends HTMLElement {
       return link;
     });
     render(this, ...pages, ...tools);
+    const header = document.querySelector("header.header");
+    if (header && !header.querySelector("language-choice")) header.append(el("language-choice"));
   }
 }
 

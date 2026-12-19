@@ -21,7 +21,6 @@ from temporalio.client import (
 )
 
 import payroll.shared
-import releases.check
 import releases.deploy
 import releases.shared
 import reports.schedule
@@ -31,10 +30,35 @@ from payroll.workflows import PayrollWorkflow
 from releases.shared import Invoice
 from releases.v1 import InvoiceWorkflow
 
-from .. import observe, timeline
+from .. import languages, observe, timeline
 from .base import Run, Stage, shorten
 
 # ------------------------------------------------------------------------------------------------ releases
+
+
+async def _set_current(client: Client, build_id: str) -> None:
+    """Send new invoices to this version of the run's language.
+
+    Each language's invoice workers are a worker deployment of their own: ``invoices`` and ``invoices-java``.
+
+    Args:
+        client: The connection to Temporal.
+        build_id: The version that new invoices start on.
+    """
+    await releases.deploy.set_current(client, build_id, deployment=languages.named(releases.shared.DEPLOYMENT))
+
+
+async def _still_running(client: Client, build_id: str) -> int:
+    """Count the invoices still pinned to a version of the run's language.
+
+    Args:
+        client: The connection to Temporal.
+        build_id: The version to ask about.
+
+    Returns:
+        The number of invoices pinned to it.
+    """
+    return await releases.deploy.still_running(client, build_id, languages.named(releases.shared.DEPLOYMENT))
 
 
 async def _start_invoices(client: Client, label: str, terms: float, count: int = 2) -> list[WorkflowHandle[Any, Any]]:
@@ -72,7 +96,7 @@ async def deploy(stage: Stage, run: Run, params: dict[str, Any]) -> None:
     """
     columns = ["Invoice", "Version", "Status", "Result"]
     stage.workers_ready(run, "invoices-v1")
-    await releases.deploy.set_current(stage.client, "v1")
+    await _set_current(stage.client, "v1")
     old = await _start_invoices(stage.client, "old", terms=15)
     run.workflow_id = old[0].id
     run.say("Version 1 is live. Started 2 invoices; each waits for its payment terms.", "step")
@@ -80,7 +104,7 @@ async def deploy(stage: Stage, run: Run, params: dict[str, Any]) -> None:
     run.show_table(columns, await _invoice_rows(old))
 
     stage.workers_ready(run, "invoices-v2")
-    await releases.deploy.set_current(stage.client, "v2")
+    await _set_current(stage.client, "v2")
     run.say("Released version 2, which adds a step in the middle. Version 1's worker is still running.", "step")
     new = await _start_invoices(stage.client, "new", terms=8)
     run.say("Started 2 more invoices. The caller's code did not change; Temporal sends them to version 2.", "step")
@@ -98,12 +122,12 @@ async def deploy(stage: Stage, run: Run, params: dict[str, Any]) -> None:
 
 async def _retire_version_1(stage: Stage, run: Run) -> None:
     """Stop version 1's workers once nothing runs on them, and not before: its invoices need them to finish."""
-    left = await releases.deploy.still_running(stage.client, "v1")
+    left = await _still_running(stage.client, "v1")
     for _ in range(30):
         if left == 0:
             break
         await asyncio.sleep(1)
-        left = await releases.deploy.still_running(stage.client, "v1")
+        left = await _still_running(stage.client, "v1")
     if left:
         run.say(f"{left} other invoices still run on version 1, so its worker stays until they finish.", "warn")
         return
@@ -123,7 +147,7 @@ async def check_edit(stage: Stage, run: Run, params: dict[str, Any]) -> None:
         params: The options of the button that was pressed.
     """
     stage.workers_ready(run, "invoices-v1")
-    await releases.deploy.set_current(stage.client, "v1")
+    await _set_current(stage.client, "v1")
     handle = (await _start_invoices(stage.client, "check", terms=20, count=1))[0]
     run.workflow_id = handle.id
     run.say(f"Started {handle.id} on version 1. It is waiting for payment when someone edits the code.", "step")
@@ -131,17 +155,19 @@ async def check_edit(stage: Stage, run: Run, params: dict[str, Any]) -> None:
         event.type == "TimerStarted" for event in (await observe.workflow_view(stage.client, handle.id)).events
     ):
         await asyncio.sleep(0.5)
-    history = await handle.fetch_history()
-    run.say("Downloaded its real history. Replaying it against each candidate; no step actually runs.", "step")
+    written = languages.of("invoices-v1")
+    run.say(
+        f"Replaying its real history against each candidate of the {written.title} code; no step actually runs.", "step"
+    )
+    began = time.monotonic()
+    replayed = await written.replay(handle)  # a history is replayed by code of the language that wrote it
+    together = f"{time.monotonic() - began:.1f} s for all"
     rows = []
-    for name, code in releases.check.CANDIDATES.items():
-        began = time.monotonic()
-        reason = await releases.check.replay(history, code)
-        took = f"{(time.monotonic() - began) * 1000:.0f} ms"
-        rows.append([name, "safe" if reason is None else "would break it", took])
-        run.say(
-            f"{name}: " + ("safe." if reason is None else shorten(reason, 220)), "ok" if reason is None else "error"
-        )
+    for one in replayed:
+        took = together if one.seconds is None else f"{one.seconds * 1000:.0f} ms"
+        rows.append([one.name, "safe" if one.reason is None else "would break it", took])
+        safe = one.reason is None
+        run.say(f"{one.name}: " + ("safe." if safe else shorten(one.reason or "", 220)), "ok" if safe else "error")
     run.show_table(["Code", "This running invoice", "Check took"], rows)
     run.result = {row[0]: row[1] for row in rows}
     run.say("The middle one wants to run its new step at a point where the history already has the payment timer.")
@@ -163,7 +189,7 @@ async def encryption(stage: Stage, run: Run, params: dict[str, Any]) -> None:
     pay = payroll.shared.PayRun(
         f"payroll-{time.strftime('%H%M%S')}", "Jordan Example", "EMP-000-1234", "000123456789", 5200.0
     )
-    client = await payroll.shared.connect_encrypted()
+    client = languages.following(await payroll.shared.connect_encrypted())
     await client.start_workflow(PayrollWorkflow.run, pay, id=pay.run_id, task_queue=payroll.shared.TASK_QUEUE)
     run.workflow_id = pay.run_id
     run.say(f"Started {pay.run_id} for {pay.employee}. It was encrypted before it left this process.", "step")
@@ -316,7 +342,7 @@ async def fan_out(stage: Stage, run: Run, params: dict[str, Any]) -> None:
             "per_second": round(done / elapsed, 1) if elapsed else 0,
         }
         if not crashed and done >= count * 0.3:
-            victim = next(worker for worker in stage.pool.live() if worker.kind == "batch")
+            victim = stage.pool.alike("batch")[0]
             stage.pool.crash(victim.pid)
             crashed = True
             run.say(f"Killed worker {victim.name} with {done} of {count} done. Three workers carry on.", "error")

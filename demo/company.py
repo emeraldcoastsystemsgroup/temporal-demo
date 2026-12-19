@@ -16,6 +16,7 @@ from blocks.kubernetes import Kubernetes, NotRunningError
 from business.shared import FINANCE, GENERAL
 from business.systems import location
 
+from . import languages
 from .workers import WorkerPool
 
 TITLES = {
@@ -53,7 +54,9 @@ class Company:
         """Bring every system to its normal state. Returns what had to be done, in words."""
         pods = await self.kubernetes.pods()
         done = []
-        usual = {"general-worker": USUAL_WORKERS, "payments-worker": 1, **dict.fromkeys(IN_CLUSTER, 1)}
+        # The worker pods are those of the language that carries out the business processes for this run.
+        workers = {languages.named("general-worker"): USUAL_WORKERS, languages.named("payments-worker"): 1}
+        usual = {**workers, **dict.fromkeys(IN_CLUSTER, 1)}
         for app, count in usual.items():
             mine = [pod for pod in pods if pod.app == app]
             if len(mine) != count:
@@ -147,4 +150,5 @@ class Company:
 
 
 QUEUES = {"general-worker": GENERAL, "finance": FINANCE}
-"""The task queue of each kind of worker the demonstrations switch off."""
+"""The task queue of each kind of worker the demonstrations switch off, as Python names it; see
+``languages.named``."""

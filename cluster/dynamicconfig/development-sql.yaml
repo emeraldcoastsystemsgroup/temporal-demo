@@ -18,17 +18,26 @@ history.workflowTaskRetryMaxInterval:
   - value: 2s
     constraints: {}
 # Takes tasks of one priority in turns, one customer after another, where a fairness key says whose each task is. It is
-# on for the one queue of the demonstration that shows it.
+# on for the one queue of the demonstration that shows it: `busy-jobs`, and `busy-jobs-java` for the workers in Java.
 matching.enableFairness:
   - value: true
     constraints:
       taskQueueName: busy-jobs
+  - value: true
+    constraints:
+      taskQueueName: busy-jobs-java
 # A queue is split into four partitions, and each one takes turns on its own. This one is short, so it has one.
 matching.numTaskqueueReadPartitions:
   - value: 1
     constraints:
       taskQueueName: busy-jobs
+  - value: 1
+    constraints:
+      taskQueueName: busy-jobs-java
 matching.numTaskqueueWritePartitions:
   - value: 1
     constraints:
       taskQueueName: busy-jobs
+  - value: 1
+    constraints:
+      taskQueueName: busy-jobs-java

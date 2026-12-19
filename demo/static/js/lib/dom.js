@@ -78,8 +78,9 @@ export function button(label, className, onClick) {
 /**
  * Make a list to choose one thing from.
  *
- * @param {Object<string, (string|{name: string, group?: string, disabled?: boolean})>} options What each value is
- *   called. With a `group`, it stands under that heading; `disabled` shows it without letting anyone choose it.
+ * @param {Object<string, (string|{name: string, group?: string, disabled?: boolean, hint?: string})>} options What
+ *   each value is called. With a `group`, it stands under that heading; `disabled` shows it without letting anyone
+ *   choose it, and `hint` says more under the pointer, such as why not.
  * @param {string} chosen The value that is chosen now.
  * @param {string} label What the list is for, for a screen reader and the pointer.
  * @param {function(string): void} onChoose Receives the new value.
@@ -89,9 +90,9 @@ export function choice(options, chosen, label, onChoose) {
   const list = el("select");
   const groups = {};
   for (const [value, said] of Object.entries(options)) {
-    const { name, group, disabled = false } = typeof said === "string" ? { name: said } : said;
+    const { name, group, disabled = false, hint = "" } = typeof said === "string" ? { name: said } : said;
     const option = el("option", "", name);
-    Object.assign(option, { value, disabled, selected: value === chosen });
+    Object.assign(option, { value, disabled, selected: value === chosen, title: hint });
     if (!group) {
       list.append(option);
       continue;

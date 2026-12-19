@@ -4,6 +4,10 @@ Workers are ordinary operating-system processes (``python -m tour.worker``), exa
 each would be a container or a service. The dashboard starts its own, and also finds workers started by hand
 in a terminal, so it can crash or stop those too. Their console output is shown only for the ones it started.
 
+A kind of worker may be written in more than one language (``languages.py``): ``python -m tour.worker`` and
+``java … tour.Worker`` are both order workers. Each worker here knows its language, and what starts, counts or stops
+workers of a kind does so for one language: the one named, else the one the request or the run chose.
+
 Author: Roger Murphy <roger.murphy@emeraldcoastsystemsgroup.com>
 Version: 1.0.0
 """
@@ -17,11 +21,13 @@ import subprocess
 import sys
 import threading
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from agent.models import needs_library
 from blocks.settings import setting
+
+from . import languages
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
@@ -50,7 +56,9 @@ COMMANDS = {
     "ledger": ["services", "ledger", "--socket", "services/state/ledger.sock"],
     "partner": ["services", "partner", "--socket", "services/state/partner.sock"],
 }
-"""Worker kinds: the module each one runs, and the options that set it apart from another kind's.
+"""Worker kinds: the Python module each one runs, and the options that set it apart from another kind's.
+
+``languages.py`` makes another language's command from the same entry.
 
 Four are not workers but systems that workers talk to, started and crashed the same way: the agent harness, the
 service that calls models through Cline's library, the ledger, which is the finance system outside the cluster, and the
@@ -107,6 +115,8 @@ class WorkerProcess:
     managed: bool
     started: float
     process: subprocess.Popen[str] | None = None
+    language: str = languages.DEFAULT
+    """The key of the language it is written in."""
 
     @property
     def alive(self) -> bool:
@@ -125,6 +135,8 @@ class WorkerProcess:
             "pid": self.pid,
             "name": self.name,
             "kind": self.kind,
+            "language": self.language,
+            "language_title": languages.LANGUAGES[self.language].title,
             "managed": self.managed,
             "alive": self.alive,
             "uptime": round(time.time() - self.started),
@@ -157,14 +169,9 @@ def python_for(kind: str) -> str:
 
 
 def _worker_kind(argv: list[str]) -> str | None:
-    """Which kind of worker a command line runs, if it runs one."""
-    if any(word.endswith("agent/cline/serve.mjs") for word in argv):
-        return "library"  # ``python -m agent.library`` becomes this program
-    if "-m" not in argv or "python" not in Path(argv[0]).name:
-        return None
-    kinds = [kind for kind, words in COMMANDS.items() if set(words) <= set(argv)]
-    # The kind with the most words is the exact one: a training worker with ``--gpu`` is not a plain training worker.
-    return max(kinds, key=lambda kind: len(COMMANDS[kind]), default=None)
+    """Which kind of worker a command line runs, in any language, if it runs one."""
+    found = languages.recognise(argv)
+    return found[0] if found else None
 
 
 class WorkerPool:
@@ -190,52 +197,69 @@ class WorkerPool:
             if not entry.name.isdigit() or int(entry.name) in known:
                 continue
             argv = _cmdline(int(entry.name))
-            kind = _worker_kind(argv) if argv else None
-            if kind and argv:
+            worker = languages.recognise(argv) if argv else None
+            if worker and argv:
+                kind, language = worker
                 default = f"{NAME_PREFIX[kind]}1"
                 name = argv[argv.index("--name") + 1] if "--name" in argv[:-1] else default
                 started = entry.stat().st_mtime
-                found.append(WorkerProcess(int(entry.name), name, kind, managed=False, started=started))
+                outside = WorkerProcess(int(entry.name), name, kind, managed=False, started=started)
+                found.append(replace(outside, language=language))
         return found
 
-    def start(self, kind: str = "orders", name: str | None = None) -> WorkerProcess:
+    def alike(self, kind: str, language: str | None = None) -> list[WorkerProcess]:
+        """List the live workers of one kind in one language.
+
+        Args:
+            kind: The kind of worker.
+            language: The language's key. Without one it is the language that carries out this kind for the request
+                or the run at hand.
+
+        Returns:
+            The workers.
+        """
+        key = self._language(kind, language).key
+        return [worker for worker in self.live() if worker.kind == kind and worker.language == key]
+
+    def _language(self, kind: str, language: str | None) -> languages.Language:
+        """Find the language a call is about: the one it names, else the one that carries out the kind here."""
+        return languages.LANGUAGES[languages.known(language)] if language else languages.of(kind)
+
+    def start(self, kind: str = "orders", name: str | None = None, language: str | None = None) -> WorkerProcess:
         """Start a worker process and stream its output into the console.
 
         Args:
             kind: The kind of worker; a key of ``COMMANDS``.
-            name: Its name. Without one it gets the next free name of its kind.
+            name: Its name. Without one it gets the next free name of its kind, whatever the language.
+            language: The key of the language to start it in. Without one it is the language that carries out this
+                kind for the request or the run at hand.
 
         Returns:
             The new worker.
 
         Raises:
-            ValueError: There is no such kind, or the Python it needs is not on this computer.
+            ValueError: There is no such kind, or what it needs is not on this computer: the Python, or its program
+                in the language that was named.
         """
         if kind not in COMMANDS:
             raise ValueError(f"unknown worker kind {kind!r}")
-        python = python_for(kind)
-        if not python:
-            raise ValueError(f"a {kind} worker is switched off: .env names no Python as {OWN_PYTHON[kind]}")
-        if not Path(python).exists():
-            raise ValueError(f"a {kind} worker needs the Python at {python}, which is not there")
-        taken = {worker.name for worker in self.live()}
+        written = self._language(kind, language)
         if name is None:
+            taken = {worker.name for worker in self.live()}
             prefix = NAME_PREFIX[kind]
             name = next(f"{prefix}{number}" for number in range(1, 1000) if f"{prefix}{number}" not in taken)
-        argv = [python, "-u", "-m", *COMMANDS[kind], "--name", name, "--grace", "10"]
-        # The packages are in python/. A Python other than the dashboard's own does not know that, so each is told.
-        paths = [str(PROJECT_ROOT / "python"), os.environ.get("PYTHONPATH", "")]
+        command = languages.launch(kind, name, written)
         process = subprocess.Popen(
-            argv,
+            command.argv,
             cwd=PROJECT_ROOT,
-            env={**os.environ, "PYTHONPATH": os.pathsep.join(filter(None, paths))},
+            env={**os.environ, **command.environment},
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             text=True,
             bufsize=1,
             start_new_session=True,  # its own process group: a crash here never touches the dashboard
         )
-        worker = WorkerProcess(process.pid, name, kind, managed=True, started=time.time(), process=process)
+        worker = WorkerProcess(process.pid, name, kind, True, time.time(), process, written.key)
         with self._lock:
             self._managed[process.pid] = worker
         threading.Thread(target=self._pump, args=(worker,), daemon=True).start()
@@ -305,39 +329,50 @@ class WorkerPool:
         self._note(worker, "asked to stop (SIGTERM): finishing running steps")
         return worker
 
-    def scale(self, count: int, kind: str = "orders") -> list[WorkerProcess]:
-        """Make exactly ``count`` workers of this kind run: start more, or drain the newest extras.
+    def scale(self, count: int, kind: str = "orders", language: str | None = None) -> list[WorkerProcess]:
+        """Make exactly ``count`` workers of this kind run in one language: start more, or drain the newest extras.
 
         Args:
             count: How many should run.
             kind: The kind of worker.
+            language: The language's key. Without one it is the language that carries out this kind for the request
+                or the run at hand.
 
         Returns:
-            The workers of this kind that run now.
+            The workers of this kind and language that run now.
         """
-        current = [worker for worker in self.live() if worker.kind == kind]
+        key = self._language(kind, language).key
+        current = self.alike(kind, key)
         for _ in range(count - len(current)):
-            self.start(kind)
+            self.start(kind, language=key)
         extras = sorted(current, key=lambda worker: (not worker.managed, -worker.started))[
             : max(0, len(current) - count)
         ]
         for worker in extras:
             self.stop(worker.pid)
-        return [worker for worker in self.live() if worker.kind == kind]
+        return self.alike(kind, key)
 
-    def ensure(self, kind: str = "orders", at_least: int = 1) -> int:
-        """Start workers of this kind until at least ``at_least`` run; returns how many it started.
+    def ensure(self, kind: str = "orders", at_least: int = 1, language: str | None = None) -> int:
+        """Start workers of this kind in one language until at least ``at_least`` run; returns how many it started.
+
+        Where the language leaves this kind's steps with the first language, one worker of that is made sure of too.
 
         Args:
             kind: The kind of worker.
             at_least: How many have to run.
+            language: The language's key. Without one it is the language that carries out this kind for the request
+                or the run at hand.
 
         Returns:
             How many were started.
         """
-        missing = max(0, at_least - sum(1 for worker in self.live() if worker.kind == kind))
+        written = self._language(kind, language)
+        missing = max(0, at_least - len(self.alike(kind, written.key)))
         for _ in range(missing):
-            self.start(kind)
+            self.start(kind, language=written.key)
+        if kind in written.beside and not self.alike(kind, languages.DEFAULT):
+            self.start(kind, language=languages.DEFAULT)
+            missing += 1
         return missing
 
     def ensure_library(self) -> None:
@@ -345,15 +380,16 @@ class WorkerPool:
         if needs_library():
             self.ensure("library")
 
-    def stop_all(self, kind: str) -> None:
-        """Drain every worker of one kind.
+    def stop_all(self, kind: str, language: str | None = None) -> None:
+        """Drain every worker of one kind in one language.
 
         Args:
             kind: The kind of worker.
+            language: The language's key. Without one it is the language that carries out this kind for the request
+                or the run at hand.
         """
-        for worker in self.live():
-            if worker.kind == kind:
-                self.stop(worker.pid)
+        for worker in self.alike(kind, language):
+            self.stop(worker.pid)
 
     def shutdown(self) -> None:
         """Stop the dashboard's own workers when it exits; workers started by hand are left alone."""

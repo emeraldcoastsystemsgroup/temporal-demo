@@ -13,7 +13,7 @@ from temporalio import workflow
 from temporalio.exceptions import ChildWorkflowError
 
 with workflow.unsafe.imports_passed_through():
-    from blocks.policy import step_options
+    from blocks.policy import STEPS_QUEUE, step_options
 
     from . import activities
     from .shared import BatchRequest, Statement
@@ -70,6 +70,8 @@ class BatchWorkflow:
         """
         self._total = request.count
         slots = asyncio.Semaphore(request.at_once)
+        # A child has a memo of its own: tell it too where this run's steps are asked for (``blocks.policy``).
+        elsewhere = workflow.memo_value(STEPS_QUEUE, default=None, type_hint=str)
 
         async def send(number: int) -> None:
             """Send one statement as a child workflow, when there is room for it. A failure is counted, not raised.
@@ -84,6 +86,7 @@ class BatchWorkflow:
                         StatementWorkflow.run,
                         Statement(request.batch_id, number, request.step_seconds),
                         id=f"statement-{request.batch_id.removeprefix('batch-')}-{number}",
+                        memo={STEPS_QUEUE: elsewhere} if elsewhere else None,
                     )
                 except ChildWorkflowError:
                     workflow.logger.warning("statement %s failed", number)

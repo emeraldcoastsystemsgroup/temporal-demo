@@ -48,6 +48,19 @@ bin/temporal workflow start --type OrderWorkflow --task-queue orders-java  --wor
 The stand-in systems are shared too. The pretend bank's ledger is one file, whichever language charged the card, and
 both take the same lock before they write it (`python/blocks/store.py`, `java/blocks/Store.java`).
 
+### On the pages
+
+Every page has a list of languages in its header. The choice is kept in the browser and goes with each request as the
+header `X-Language`. A run started from a page then starts its workflows on that language's task queues, and the
+pages start, crash and stop workers of that language. A part of the demo that has no Java yet says so in the run's
+log, in one line, and runs in Python. `demo/languages.py` holds the list: adding a language is one more entry there.
+
+```bash
+./bin/demo test --language java       # the real demonstrations, through the pages, on workers in Java
+```
+
+The Java workers the pages start take at most `JAVA_MEMORY` of memory each (`384m` when the setting is empty).
+
 ## What is written in which language
 
 `python -m tools.languages --write` makes this table from the code.
@@ -57,17 +70,17 @@ both take the same lock before they write it (`python/blocks/store.py`, `java/bl
 | Feature | Workflows | Steps | Python | Java |
 | --- | --- | --- | --- | --- |
 | `agent` | `CheckModelsWorkflow`, `CompareWorkflow`, `ConversationWorkflow`, `PostWorkflow` | 12 | yes | not yet |
-| `batch` | `BatchWorkflow`, `StatementWorkflow` | 2 | yes | not yet |
+| `batch` | `BatchWorkflow`, `StatementWorkflow` | 2 | yes | 2 workflows, 2 steps |
 | `business` | `OnboardingWorkflow`, `OrderToCashWorkflow`, `SubscriptionWorkflow` | 12 | yes | not yet |
-| `busy` | `JobWorkflow`, `QuoteWorkflow` | 2 | yes | not yet |
+| `busy` | `JobWorkflow`, `QuoteWorkflow` | 2 | yes | 2 workflows, 2 steps |
 | `live` | `IncidentWorkflow`, `LiveOrderWorkflow`, `ReleaseWorkflow` | 9 | yes | not yet |
-| `n8n` | `N8nWorkflow` | 2 | yes | not yet |
-| `payroll` | `PayrollWorkflow` | 2 | yes | not yet |
-| `pipeline` | `FiveStepProcess` | 5 | yes | not yet |
-| `purchase` | `PurchaseWorkflow` | 5 | yes | not yet |
-| `releases` | `InvoiceWorkflow` | 3 | yes | not yet |
-| `reports` | `ReportWorkflow` | 2 | yes | not yet |
-| `script` | `ScriptWorkflow` | 1 | yes | not yet |
+| `n8n` | `N8nWorkflow` | 2 | yes | 1 workflow, 2 steps |
+| `payroll` | `PayrollWorkflow` | 2 | yes | 1 workflow, 2 steps |
+| `pipeline` | `FiveStepProcess` | 5 | yes | 1 workflow, 5 steps |
+| `purchase` | `PurchaseWorkflow` | 5 | yes | 1 workflow, 5 steps |
+| `releases` | `InvoiceWorkflow` | 3 | yes | 1 workflow, 3 steps |
+| `reports` | `ReportWorkflow` | 2 | yes | 1 workflow, 2 steps |
+| `script` | `ScriptWorkflow` | 1 | yes | 1 workflow, 1 step |
 | `tickets` | `SweepWorkflow`, `TicketWorkflow` | 1 | yes | not yet |
 | `tour` | `OrderWorkflow` | 6 | yes | 1 workflow, 6 steps |
 | `training` | `TrainingWorkflow` | 4 | yes | 1 workflow, its steps stay in Python |
@@ -122,6 +135,22 @@ each is handled in one shared place.
 | Writing a number | `f"{amount:,.2f}"` rounds a tie to the even digit | `String.format` rounds it up | `Numbers.money`, `Numbers.fixed`, `Numbers.significant`, `Numbers.repr` |
 | A file lock | `flock` | `FileChannel.lock`, another kind of lock that `flock` does not see | Both lock `<file>.lock` with the kind Java has |
 | Signals | The event loop takes them | No public way | `java/blocks/Runner.java` |
+| The order of names in JSON | Alphabetical | In the order of the fields | `Connect.converter()` sorts them, so both write the same bytes |
+| A blocking call in a step | A cancel interrupts the `await` | The thread is blocked and hears nothing | The call runs on a second thread while the step's own thread heartbeats every 0.5 s (`java/n8n/ActivitiesImpl.java`) |
+| A child workflow | Starts with the parent close policy TERMINATE and the id reuse ALLOW_DUPLICATE | Sends neither | `java/batch/BatchWorkflowImpl.java` sets both. Neither SDK hands the parent's memo to a child: both languages pass `steps_queue` on |
+| A limit on open children | A semaphore and one coroutine for each child | Real threads, 600 at most for each worker | One thread, a counter and `Workflow.await` |
+| Encrypted values | The failure's text is encrypted too | Only when asked | `CodecDataConverter(converter, codecs, true)`; `java/blocks/Codec.java` reads and writes what `python/blocks/codec.py` does, byte for byte |
+| A patch of running code | `workflow.patched("early-discount")` writes the marker `core_patch` | `Workflow.getVersion(...)` writes the marker `Version` | Not made the same: each language replays the histories it wrote (`java/releases/Check.java`) |
+| Replaying a history | The replayer is in the SDK | `WorkflowReplayer` is in a testing library | `Worker.replayWorkflowExecution` on a worker that is never started |
+| A socket file | Any HTTP client | Java 8 cannot open one | gRPC's own copy of Netty (`java/busy/SocketHttp.java`); on Linux only |
+| A script's steps | A decorator; the label is the docstring | No decorators, no comments at run time | An interface and a proxy; the label is the method's name in words (`java/script/Attach.java`) |
+| A command line that is wrong | `usage:` and `error: …`, status 2 | `error: …`, status 2 | The same words after `error:` |
+
+Two habits of the SDK's test server matter to the tests in Java. With automatic time skipping its clock can end years
+further on than a run needed, and once it is about 292 years ahead a Java worker stops taking steps
+(`ArithmeticException` in the SDK). So a test file that runs Java workers turns automatic skipping off and moves the
+clock itself with `env.sleep(seconds)`. And the test server never moves a workflow task away from a worker that died,
+so a test that kills a worker kills one that runs only steps.
 
 One difference cannot be made the same. A Python workflow that takes a cancel and goes on, because the cancel came
 too late to stop anything, ends as completed and keeps its result. Java's SDK ends every workflow that was asked to
@@ -157,6 +186,9 @@ Rules that keep a run the same in both languages:
 - That file has a test server of its own, through a fixture `env` with the scope `module` made by `own_server()`. A
   test ends every run it starts. A run left open, whose worker has gone, stops the server from skipping time as soon
   as the run has a task that nobody takes, and every later test that waits for a timer then waits in real time.
+- That server's clock does not skip by itself: the fixture yields inside `environment.auto_time_skipping_disabled()`,
+  and a test that waits for a timer moves the clock with `await env.sleep(seconds)` (see `tests/test_purchase_languages.py`).
+  `java_program`, `said_until` and `said_to_the_end` of `tests/languages.py` run a start program and read its lines.
 
 ## Another language
 

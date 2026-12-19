@@ -14,7 +14,11 @@ Pages:
                                     another model does with the same inputs
     /watch?id=<workflow id>         the process view alone, for any workflow; with no id, a list to pick from
 
+Every request may name a language in the header ``X-Language``: the workers of that language carry out what the request
+starts, and the task queues it reads about are theirs (``languages.py``). Without the header it is Python.
+
 API:
+    GET  /api/languages                    the languages: which can run here, and the kinds of worker each has
     GET  /api/overview                     cluster health, workers, task queues, scale results
     GET  /api/scenarios                    the demonstrations: question, answer, buttons
     POST /api/scenarios/{key}              run one (optional JSON body: the button's parameters)
@@ -24,8 +28,8 @@ API:
     GET  /api/workflows/{id}               one workflow: timeline, history, open decision (?key=1 decrypts it)
     POST /api/workflows/{id}/decide        {"choice": "..."}: answer an open decision (a workflow update)
     GET  /api/console                      the dashboard's workers' output
-    POST /api/workers                      start a worker ({"kind": one of ``workers.COMMANDS``})
-    POST /api/workers/scale                {"count": n}: run exactly n order workers
+    POST /api/workers                      start a worker ({"kind": one of ``workers.COMMANDS``, "language": a key})
+    POST /api/workers/scale                {"count": n}: run exactly n order workers of the request's language
     POST /api/workers/{pid}/crash|stop     kill -9, or a graceful SIGTERM
     POST /api/carrier                      {"down": true | false}
     /api/live/...                          the live code page: see ``live_api.py``
@@ -75,6 +79,7 @@ from tour.shared import CARRIER_DOWN, STATE_DIR, TASK_QUEUE, WEB_UI, connect
 from . import (
     chat_api,
     codec_api,
+    languages,
     live_api,
     observe,
     performance_api,
@@ -113,7 +118,7 @@ QUEUES = (
     *busy.shared.QUEUES.values(),
     *(program.queue for program in live.shared.PROGRAMS.values()),
 )
-"""Every task queue the demo's workers poll."""
+"""Every task queue the demo's workers poll, as Python names it. Another language's has an ending of its own."""
 
 
 @asynccontextmanager
@@ -125,8 +130,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     """
     pool = WorkerPool()
     app.state.pool = pool
-    client = await connect()
+    client = languages.following(await connect())
     app.state.scenarios = Scenarios(client, pool)
+    languages.attach(app.state.scenarios.stage.company.kubernetes)
     app.state.desks = {story.program.name: LiveDesk(client, pool, story(client)) for story in STORIES}
     watching = [asyncio.create_task(desk.watch()) for desk in app.state.desks.values()]
     try:
@@ -136,6 +142,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             watch.cancel()
             await desk.story.close()
         await app.state.scenarios.close()
+        languages.attach(None)
         await app.state.scenarios.stage.company.kubernetes.close()
         pool.shutdown()
 
@@ -193,6 +200,28 @@ def refusal(host: str | None, port: int | None, method: str, origin: str | None,
     if method in CHANGES and origin is not None and origin not in allowed:
         return f"a change from {origin} is not accepted: only this page may make one"
     return None
+
+
+@app.middleware("http")
+async def in_the_chosen_language(request: Request, call_next: Callable[[Request], Awaitable[Response]]) -> Response:
+    """Keep the language the page named for this request and for the tasks it starts; see ``languages.choose``.
+
+    It is the innermost of the three: a request that is refused never gets this far.
+
+    Args:
+        request: The web request.
+        call_next: Passes the request on.
+
+    Returns:
+        The answer.
+    """
+    choice = languages.choose(request.headers.get(languages.HEADER))
+    try:
+        if languages.chosen().key != languages.DEFAULT:
+            await languages.look()
+        return await call_next(request)
+    finally:
+        languages.restore(choice)
 
 
 @app.middleware("http")
@@ -318,22 +347,43 @@ async def watch() -> FileResponse:
 # ------------------------------------------------------------------------------------------------ overview
 
 
+@app.get("/api/languages")
+async def language_list() -> list[dict[str, Any]]:
+    """List the languages the demo's Temporal work is written in.
+
+    Returns:
+        Each language: whether it can run here and what is missing if not, whether this request chose it, the kinds
+        of worker it has, and the parts it leaves to Python with the reason for each.
+    """
+    await languages.look()
+    return languages.described()
+
+
 @app.get("/api/overview")
 async def overview() -> dict[str, Any]:
-    """Cluster health, the workers, the task queues and the scale results, in one call."""
+    """Cluster health, the workers, the task queues and the scale results, in one call.
+
+    The task queues are those of the request's language: each under its real name, with the name Python gives it as
+    ``base`` and the key of the language whose workers poll it.
+    """
     client = _client()
     health = await observe.cluster_health(client)
     queues: list[dict[str, Any]] = []
+    names = [(real, base) for base in QUEUES for real in languages.queues(base)]
     if health["ok"]:
         try:
-            queues = list(await asyncio.gather(*(observe.task_queue(client, name) for name in QUEUES)))
+            queues = list(await asyncio.gather(*(observe.task_queue(client, real) for real, _ in names)))
         except (TimeoutError, RPCError) as error:
             health = {**health, "ok": False, "error": str(error) or "the service did not answer"}
+    for queue, (real, base) in zip(queues, names, strict=True):
+        queue["base"] = base
+        queue["language"] = languages.DEFAULT if real == base else languages.of(base).key
     return {
         "health": health,
         "web_ui": WEB_UI,
         "workers": [worker.as_dict() for worker in _pool().live()],
         "queues": queues,
+        "language": languages.chosen().key,
         "carrier_down": CARRIER_DOWN.exists(),
         "scale_results": _scenarios().stage.scale_results,
     }
@@ -479,26 +529,31 @@ async def start_worker(body: JsonBody | None = None) -> dict[str, Any]:
     """Start one worker process.
 
     Args:
-        body: The ``kind`` of worker. The default is an order worker.
+        body: The ``kind`` of worker, and the key of its ``language``. The default is an order worker, in the
+            language that carries out the kind for this request.
 
     Returns:
         The new worker.
     """
+    body = body or {}
+    language = str(body["language"]) if body.get("language") else None
+    if language is not None and language not in languages.LANGUAGES:
+        raise HTTPException(400, f"no language {language!r}: there is {', '.join(languages.LANGUAGES)}")
     try:
-        return _pool().start(str((body or {}).get("kind", "orders"))).as_dict()
+        return _pool().start(str(body.get("kind", "orders")), language=language).as_dict()
     except ValueError as error:
         raise HTTPException(400, str(error)) from error
 
 
 @app.post("/api/workers/scale")
 async def scale_workers(body: JsonBody) -> list[dict[str, Any]]:
-    """Run exactly this many order workers.
+    """Run exactly this many order workers of the request's language.
 
     Args:
         body: The ``count`` of order workers to run.
 
     Returns:
-        The workers that run now.
+        The workers of that language that run now.
     """
     return [worker.as_dict() for worker in _pool().scale(max(0, min(8, int(body.get("count", 1)))))]
 

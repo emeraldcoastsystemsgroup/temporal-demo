@@ -32,7 +32,7 @@ from busy.limits import limit
 from busy.shared import PARTNER, QUEUES, Job, Quote
 from busy.workflow import JobWorkflow, QuoteWorkflow
 
-from .. import observe
+from .. import languages, observe
 from ..company import USUAL_WORKERS, Company
 from .base import Run, Stage
 from .business import COMPLETED, compare, place, prepare, press
@@ -59,9 +59,10 @@ async def rush(stage: Stage, run: Run, params: dict[str, Any]) -> None:
     """
     company, count = await prepare(stage, run), int(params.get("count", 120))
     scaler = Scaler(least=1, most=MOST_PODS, each=TASKS_FOR_A_POD) if params.get("scaler", True) else None
+    workers = languages.named("general-worker")
     try:
-        await company.kubernetes.scale("general-worker", 1)
-        await company.kubernetes.settled("general-worker", 1)
+        await company.kubernetes.scale(workers, 1)
+        await company.kubernetes.settled(workers, 1)
         batch, began = new_id("rush"), time.monotonic()
         orders = [laptops(f"{batch}-{number}", 1, delivery_seconds=0.5) for number in range(count)]
         await asyncio.gather(*(start(stage.client, order) for order in orders))
@@ -70,7 +71,7 @@ async def rush(stage: Stage, run: Run, params: dict[str, Any]) -> None:
         most = await _watch(stage, run, batch, count, scaler)
         took = time.monotonic() - began
     finally:
-        await company.kubernetes.scale("general-worker", USUAL_WORKERS)
+        await company.kubernetes.scale(workers, USUAL_WORKERS)
     who = "the scaler" if scaler else "nobody"
     stage.rush_results = [*(row for row in stage.rush_results if row[0] != who), [who, count, most, f"{took:.0f} s"]]
     run.show_table(["Who adds pods", "Orders", "Most pods", "All shipped after"], sorted(stage.rush_results))
@@ -81,13 +82,14 @@ async def rush(stage: Stage, run: Run, params: dict[str, Any]) -> None:
 async def _watch(stage: Stage, run: Run, batch: str, count: int, scaler: Scaler | None) -> int:
     """Draw the queue and the pods until every order is shipped, and let the scaler act. Returns the most pods."""
     cluster, most, asked = stage.company.kubernetes, 1, 1
+    workers, waits_in = languages.named("general-worker"), languages.named(GENERAL)
     began = time.monotonic()
     while True:
         queue, pods, parcels = await asyncio.gather(
-            observe.task_queue(stage.client, GENERAL), cluster.pods(), stage.company.parcels(batch)
+            observe.task_queue(stage.client, waits_in), cluster.pods(), stage.company.parcels(batch)
         )
         waiting, seconds = int(queue["backlog"]), time.monotonic() - began
-        running: int = sum(pod.app == "general-worker" and pod.ready for pod in pods)
+        running: int = sum(pod.app == workers and pod.ready for pod in pods)
         most = max(most, int(running))
         run.draw(steps_waiting=waiting, worker_pods=running)
         run.progress = {"done": parcels, "total": count, "unit": "orders shipped", "elapsed": round(seconds, 1),
@@ -97,7 +99,7 @@ async def _watch(stage: Stage, run: Run, batch: str, count: int, scaler: Scaler 
         if scaler and (wanted := scaler.wanted(waiting, time.monotonic(), asked)) != asked:
             run.say(f"{waiting} steps wait. The scaler asks for {wanted} pods instead of {asked}.", "step")
             asked = wanted
-            await cluster.scale("general-worker", wanted)
+            await cluster.scale(workers, wanted)
         await asyncio.sleep(1)
 
 
@@ -139,7 +141,7 @@ async def fair(stage: Stage, run: Run, params: dict[str, Any]) -> None:
     waits = asyncio.create_task(_ends(few, began))
     everything = asyncio.create_task(_ends(many, began))
     while not everything.done():
-        queue = await observe.task_queue(stage.client, QUEUES["jobs"])
+        queue = await observe.task_queue(stage.client, languages.named(QUEUES["jobs"]))
         run.draw(jobs_waiting=queue["backlog"])
         await asyncio.wait([everything], timeout=1)
     how = "in turns" if keys else "first come, first served"
@@ -169,7 +171,7 @@ async def slow_partner(stage: Stage, run: Run, params: dict[str, Any]) -> None:
     stage.pool.stop_all("partner")
     stage.pool.start("partner")  # a new one, which has counted nothing
     stage.workers_ready(run, "busy-quotes", 2)
-    await limit(stage.client, QUEUES["quotes"], per_second, "the partner takes 5 requests a second")
+    await limit(stage.client, languages.named(QUEUES["quotes"]), per_second, "the partner takes 5 requests a second")
     run.say("The partner answers 5 requests a second and refuses the rest. Two workers could send 8 at a time.")
     if per_second:
         run.say(f"The queue gives out {per_second:g} tasks a second, for all workers together. Nothing was "

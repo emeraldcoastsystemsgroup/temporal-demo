@@ -124,8 +124,9 @@ async def test_a_job_keeps_its_customer_s_turn(env: WorkflowEnvironment) -> None
 
 def test_the_queue_that_takes_turns_is_the_one_that_is_shown() -> None:
     (file,) = (CLUSTER / "dynamicconfig").glob("*.yaml")
-    (entry,) = yaml.safe_load(file.read_text())["matching.enableFairness"]
-    assert entry == {"value": True, "constraints": {"taskQueueName": QUEUES["jobs"]}}
+    entries = yaml.safe_load(file.read_text())["matching.enableFairness"]
+    queues = [QUEUES["jobs"], QUEUES["jobs"] + "-java"]  # the same queue for each language's workers
+    assert entries == [{"value": True, "constraints": {"taskQueueName": queue}} for queue in queues]
 
 
 def test_the_partner_answers_five_in_a_second() -> None:

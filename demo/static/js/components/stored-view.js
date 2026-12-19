@@ -8,7 +8,7 @@
  * @version 1.0.0
  */
 import "./json-view.js";
-import { api, every } from "../lib/api.js";
+import { api, every, request } from "../lib/api.js";
 import { brief, button, el, prose, render } from "../lib/dom.js";
 
 /** What each outcome means. */
@@ -76,7 +76,7 @@ class StoredView extends HTMLElement {
     const step = this.steps[index];
     if (!step?.status) return;
     const path = this.path;
-    const response = await fetch(`${path}/${index}/context`);
+    const response = await request(`${path}/${index}/context`);
     const context = response.ok ? await response.text() : "";
     if (path !== this.path) return;
     this.context.show(context || "The harness was restarted before it could say.", ["messages"]);

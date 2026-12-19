@@ -96,6 +96,7 @@ async def java_worker(env: WorkflowEnvironment, program: str, *options: str, **s
     address = env.client.service_client.config.target_host
     process = await asyncio.create_subprocess_exec(
         shutil.which("java") or "java",
+        "-Xmx384m",  # many test files may run at once beside programs that need the memory
         "-cp",
         java_classpath(),
         program,
@@ -119,6 +120,76 @@ async def java_worker(env: WorkflowEnvironment, program: str, *options: str, **s
         process.kill()
         await process.wait()
         rest.cancel()
+
+
+@asynccontextmanager
+async def java_program(
+    env: WorkflowEnvironment, program: str, *options: str, **settings: str
+) -> AsyncIterator[asyncio.subprocess.Process]:
+    """Run one of the demo's Java programs as a person would, until the block ends; yields it, to read what it prints.
+
+    ``java_worker`` gives a worker a task queue of its own and does not keep what it prints. This runs a program with
+    the options it is given and no others, so a test sees the names and the lines it has when nobody sets them.
+
+    Args:
+        env: The test's Temporal Service.
+        program: The class with the program's ``main``, for example ``purchase.Start``.
+        options: The options of its command line.
+        settings: Variables of its environment, for example ``PURCHASE_STATE``.
+    """
+    address = env.client.service_client.config.target_host
+    process = await asyncio.create_subprocess_exec(
+        shutil.which("java") or "java",
+        "-Xmx384m",
+        "-cp",
+        java_classpath(),
+        program,
+        *options,
+        env={**os.environ, "TEMPORAL_ADDRESS": address, "TEMPORAL_NAMESPACE": env.client.namespace, **settings},
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.STDOUT,
+    )
+    try:
+        yield process
+    finally:
+        if process.returncode is None:
+            process.kill()
+        await process.wait()
+
+
+async def said_until(process: asyncio.subprocess.Process, words: str) -> str:
+    """Read what a program prints up to the line that holds some words.
+
+    Args:
+        process: The program.
+        words: What the awaited line holds.
+
+    Returns:
+        That line, without its end.
+    """
+    assert process.stdout is not None
+    said = b""
+    while True:
+        line = await asyncio.wait_for(process.stdout.readline(), 60)
+        assert line, f"the program ended before it said {words!r}: {said.decode()}"
+        said += line
+        if words in line.decode():
+            return line.decode().rstrip("\n")
+
+
+async def said_to_the_end(process: asyncio.subprocess.Process) -> list[str]:
+    """Read the rest of what a program prints, until it has ended.
+
+    Args:
+        process: The program.
+
+    Returns:
+        The lines.
+    """
+    assert process.stdout is not None
+    rest = await asyncio.wait_for(process.stdout.read(), 60)
+    await process.wait()
+    return rest.decode().splitlines()
 
 
 def steps_on(queue: str | None) -> dict[str, Any] | None:

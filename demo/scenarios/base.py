@@ -22,7 +22,7 @@ from temporalio.service import RPCError
 from tour.shared import Order
 from tour.start import start_order
 
-from .. import observe, timeline
+from .. import languages, observe, timeline
 from ..company import Company
 from ..workers import WorkerPool, WorkerProcess
 
@@ -84,6 +84,10 @@ class Run:
     result: Any = None
     unattended: bool = False
     """Nobody watches: the script presses its own buttons."""
+    language: str = languages.DEFAULT
+    """The key of the language the visitor chose when the run started. It holds for the whole run."""
+    parts: dict[str, str] = field(default_factory=dict)
+    """The language that carries out each part of the demo this run has used, by the part's name."""
 
     def __post_init__(self) -> None:
         """Make the queue that button presses arrive in."""
@@ -183,17 +187,26 @@ class Stage:
         self.fair_results: list[list[Any]] = []
         self.limit_results: list[list[Any]] = []
 
-    def workers_ready(self, run: Run, kind: str = "orders", at_least: int = 1) -> None:
-        """Make sure enough workers of this kind run, saying so if any had to start.
+    def workers_ready(self, run: Run, kind: str = "orders", at_least: int = 1, language: str | None = None) -> None:
+        """Make sure enough workers of this kind run in the run's language, saying so if any had to start.
 
         Args:
             run: The run to narrate on the page.
             kind: The kind of worker.
             at_least: How many have to run.
+            language: The key of another language than the run's, for workers that serve a program which is there
+                once: the agent harness starts its orders on Python's task queue.
         """
-        if started := self.pool.ensure(kind, at_least):
+        written = languages.LANGUAGES[languages.known(language)] if language else languages.of(kind)
+        started = self.pool.ensure(kind, at_least, language) if language else self.pool.ensure(kind, at_least)
+        if started:
             what = "the agent harness" if kind == "harness" else f"{started} {kind} worker{'s' if started > 1 else ''}"
-            run.say(f"Started {what}.")
+            where = ""
+            if kind in written.beside:
+                where = f": {written.title} runs the workflow, {languages.FIRST.title} its steps"
+            elif written is not languages.FIRST:
+                where = f" in {written.title}"
+            run.say(f"Started {what}{where}.")
 
     async def start_order(self, run: Run, order: Order) -> None:
         """Start an order and put it on the screen.
@@ -273,17 +286,19 @@ class Stage:
             kind: The kind of worker that runs it.
 
         Returns:
-            The worker that was killed.
+            The worker that was killed: one of the language that runs this kind's steps for the run.
         """
         name = await self.await_running(workflow_id, step)
-        alike = [worker for worker in self.pool.live() if worker.kind == kind]
+        # The steps of a kind are run by the workers of one language, and only one of those can be the victim.
+        written = languages.steps(kind).key
+        alike = [worker for worker in self.pool.live() if worker.kind == kind and worker.language == written]
         victim = next((worker for worker in alike if worker.name == name), None)
         if victim is None:
             raise LookupError(f"the step runs on {name}, which is not a process on this computer")
         await asyncio.sleep(1)
         self.pool.crash(victim.pid)
         if not any(worker.pid != victim.pid for worker in alike):
-            self.pool.start(kind)
+            self.pool.start(kind, language=written)
         return victim
 
 

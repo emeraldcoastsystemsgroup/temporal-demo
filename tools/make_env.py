@@ -202,6 +202,11 @@ def write(found: dict[str, Found], kept: dict[str, str]) -> str:
         "# such as .venv-gpu/bin/python. Empty: the page trains with the small trainer and loads nothing onto the",
         "# card. A model on the card takes memory that other programs there may need: see docs/TRAINING.md",
         _line("TRAINING_PYTHON", kept.get("TRAINING_PYTHON", "")),
+        "",
+        "# " + "-" * 91 + " workers in Java",
+        "# The most memory a Java worker that the pages start may take, as Java writes it. Empty: 384m, which is",
+        "# plenty for a worker of this demo and keeps ten of them small beside the model servers",
+        _line("JAVA_MEMORY", kept.get("JAVA_MEMORY", "")),
     ]
     written = {line.partition("=")[0] for line in lines if not line.startswith("#")}
     if others := sorted(kept.keys() - written):

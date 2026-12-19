@@ -13,7 +13,7 @@ from typing import Any
 
 from business.start import laptops, new_id, start
 
-from .. import observe
+from .. import languages, observe
 from ..company import QUEUES, USUAL_WORKERS
 from .attached import n8n_run, script_run
 from .base import Run, Stage
@@ -33,13 +33,14 @@ async def replicas(stage: Stage, run: Run, params: dict[str, Any]) -> None:
     """
     company = await prepare(stage, run)
     pods, count = int(params.get("pods", 1)), int(params.get("count", 40))
+    workers = languages.named("general-worker")
     try:
-        await company.kubernetes.scale("general-worker", pods)
-        await company.kubernetes.settled("general-worker", pods)
-        run.say(f"general-worker now has replicas: {pods}. Nothing else changed.", "step")
+        await company.kubernetes.scale(workers, pods)
+        await company.kubernetes.settled(workers, pods)
+        run.say(f"{workers} now has replicas: {pods}. Nothing else changed.", "step")
         shipped, invoiced = await _batch(stage, run, count)
     finally:
-        await company.kubernetes.scale("general-worker", USUAL_WORKERS)
+        await company.kubernetes.scale(workers, USUAL_WORKERS)
     row = [pods, count, f"{shipped:.0f} s", f"{invoiced:.0f} s"]
     stage.pod_results = [*(other for other in stage.pod_results if other[0] != pods), row]
     run.show_table(["Worker pods", "Orders", "All shipped after", "All invoiced after"], sorted(stage.pod_results))
@@ -64,7 +65,7 @@ async def _batch(stage: Stage, run: Run, count: int) -> tuple[float, float]:
                         "per_second": round(parcels / seconds, 1)}  # fmt: skip
         if parcels == count:
             shipped = seconds
-            queue = await observe.task_queue(stage.client, QUEUES["finance"])
+            queue = await observe.task_queue(stage.client, languages.named(QUEUES["finance"]))
             run.say(f"All {count} are shipped after {seconds:.0f} s. {queue['backlog']} invoices wait in the queue "
                     f"{queue['name']}.", "ok")  # fmt: skip
             break

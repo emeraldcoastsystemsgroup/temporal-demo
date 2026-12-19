@@ -1,5 +1,11 @@
 """Exercise real demo scenarios through the local dashboard and fail when any run fails.
 
+    python -m tools.smoke                       the core demonstrations, on Python's workers
+    python -m tools.smoke --language java       the same, on the workers of another language
+
+The language goes along in the header ``X-Language``, as a page sends it. A part of the demo that is not written in
+that language runs in Python, and each result says which language carried out which part.
+
 Author: Roger Murphy <roger.murphy@emeraldcoastsystemsgroup.com>
 Version: 1.0.0
 """
@@ -32,6 +38,9 @@ CORE = [
 ]
 PARAMETERS: dict[str, dict[str, Any]] = {"approval": {"timeout": 5}, "batch": {"count": 30}}
 PAGES = ["/", "/demonstrations", "/business", "/chat", "/performance", "/watch"]
+
+LANGUAGE_HEADER = "X-Language"
+"""The header in which a page, and this tool, names the language whose workers carry out a run."""
 
 
 async def request(client: httpx.AsyncClient, method: str, path: str, **options: Any) -> Any:
@@ -109,7 +118,30 @@ async def scenario(client: httpx.AsyncClient, key: str, timeout: float) -> dict[
             await asyncio.sleep(0.5)
             run = await request(client, "GET", f"/api/runs/{run['id']}")
     verdict(run)
-    return {"scenario": key, "passed": True, "seconds": round(time.monotonic() - started, 1), "run": run["id"]}
+    return {
+        "scenario": key,
+        "passed": True,
+        "seconds": round(time.monotonic() - started, 1),
+        "run": run["id"],
+        "parts": run.get("parts", {}),
+    }
+
+
+async def language_ready(client: httpx.AsyncClient, key: str) -> None:
+    """Make sure the dashboard has the language and that it can run on this computer.
+
+    Args:
+        client: The dashboard connection.
+        key: The language's key, such as ``java``.
+
+    Raises:
+        AssertionError: The dashboard does not know the language, or says what it needs first.
+    """
+    known = {language["key"]: language for language in await request(client, "GET", "/api/languages")}
+    if key not in known:
+        raise AssertionError(f"there is no language {key!r}: the dashboard has {', '.join(known)}")
+    if not known[key]["available"]:
+        raise AssertionError(f"{known[key]['title']} cannot run here: {known[key]['missing']}")
 
 
 async def validate(options: argparse.Namespace) -> int:
@@ -122,9 +154,15 @@ async def validate(options: argparse.Namespace) -> int:
         Zero when every check passed, otherwise one.
     """
     results: list[dict[str, Any]] = []
-    async with httpx.AsyncClient(base_url=options.url, timeout=30) as client:
+    chosen = {LANGUAGE_HEADER: options.language}
+    async with httpx.AsyncClient(base_url=options.url, timeout=30, headers=chosen) as client:
         for path in PAGES:
             (await client.get(path)).raise_for_status()
+        try:
+            await language_ready(client, options.language)
+        except AssertionError as error:
+            print(f"Smoke test failed: {error}.", file=sys.stderr)
+            return 1
         for key in options.scenarios or [*CORE, *(["everything"] if options.business else [])]:
             try:
                 result = await scenario(client, key, options.timeout)
@@ -136,7 +174,8 @@ async def validate(options: argparse.Namespace) -> int:
                 break
     report = Path(options.report)
     report.parent.mkdir(parents=True, exist_ok=True)
-    report.write_text(json.dumps({"url": options.url, "results": results}, indent=2) + "\n")
+    said = {"url": options.url, "language": options.language, "results": results}
+    report.write_text(json.dumps(said, indent=2) + "\n")
     return int(any(not row["passed"] for row in results))
 
 
@@ -150,6 +189,7 @@ def main() -> int:
     parser.add_argument("scenarios", nargs="*", help="catalogue keys; default: the core demonstrations")
     parser.add_argument("--business", action="store_true", help="also run all 16 Kubernetes business failure tests")
     parser.add_argument("--url", default="http://127.0.0.1:8400")
+    parser.add_argument("--language", default="python", help="the language whose workers carry out the runs: java")
     parser.add_argument("--timeout", type=float, default=420, help="seconds per scenario")
     parser.add_argument("--report", default="demo/state/validation.json")
     options = parser.parse_args()

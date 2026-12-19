@@ -28,17 +28,19 @@ from tour.shared import connect
 from .shared import BUILDS, DEPLOYMENT
 
 
-async def set_current(client: Client, build_id: str, wait_seconds: float = 30) -> None:
+async def set_current(client: Client, build_id: str, wait_seconds: float = 30, deployment: str = DEPLOYMENT) -> None:
     """Send new invoices to this version. Waits for its workers to have registered: the service refuses before.
 
     Args:
         client: The connection to Temporal.
         build_id: The version that new invoices start on.
         wait_seconds: How long to wait for the version's workers to register.
+        deployment: The worker deployment the version belongs to. The workers of another language are a deployment of
+            their own, ``invoices-java`` for Java.
     """
     deadline = time.monotonic() + wait_seconds
     request = SetWorkerDeploymentCurrentVersionRequest(
-        namespace=client.namespace, deployment_name=DEPLOYMENT, build_id=build_id, identity="release"
+        namespace=client.namespace, deployment_name=deployment, build_id=build_id, identity="release"
     )
     while True:
         try:
@@ -50,16 +52,17 @@ async def set_current(client: Client, build_id: str, wait_seconds: float = 30) -
             await asyncio.sleep(0.5)
 
 
-async def versions(client: Client) -> list[dict[str, str]]:
+async def versions(client: Client, deployment: str = DEPLOYMENT) -> list[dict[str, str]]:
     """Each version with its role: current, draining (still has running invoices), or drained (can be stopped).
 
     Args:
         client: The connection to Temporal.
+        deployment: The worker deployment to describe.
 
     Returns:
         One entry for each version, with its build id and role.
     """
-    request = DescribeWorkerDeploymentRequest(namespace=client.namespace, deployment_name=DEPLOYMENT)
+    request = DescribeWorkerDeploymentRequest(namespace=client.namespace, deployment_name=deployment)
     info = (await client.workflow_service.describe_worker_deployment(request)).worker_deployment_info
     current = info.routing_config.current_deployment_version.build_id
     rows = []
@@ -71,17 +74,18 @@ async def versions(client: Client) -> list[dict[str, str]]:
     return sorted(rows, key=lambda row: row["version"])
 
 
-async def still_running(client: Client, build_id: str) -> int:
+async def still_running(client: Client, build_id: str, deployment: str = DEPLOYMENT) -> int:
     """How many processes are still pinned to a version. Its workers may be stopped when this reaches zero.
 
     Args:
         client: The connection to Temporal.
         build_id: The version to ask about.
+        deployment: The worker deployment the version belongs to.
 
     Returns:
         The number of processes pinned to it.
     """
-    query = f"TemporalWorkerDeploymentVersion = '{DEPLOYMENT}:{build_id}' AND ExecutionStatus = 'Running'"
+    query = f"TemporalWorkerDeploymentVersion = '{deployment}:{build_id}' AND ExecutionStatus = 'Running'"
     return (await client.count_workflows(query)).count
 
 

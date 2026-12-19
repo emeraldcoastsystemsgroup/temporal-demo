@@ -12,6 +12,7 @@ from typing import Any
 from business.start import new_id
 from script import attach, release
 
+from .. import languages
 from .base import Run, Stage
 from .business import compare, differences, prepare, press, until_stage
 
@@ -26,6 +27,7 @@ async def n8n_run(stage: Stage, run: Run, params: dict[str, Any]) -> None:
         run: The run to narrate on the page.
         params: The options of the button that was pressed.
     """
+    languages.of("n8n")  # n8n's own pod starts these runs; the run says so where another language was chosen
     company = await prepare(stage, run)
     await company.kubernetes.settled("n8n", 1)
     process, how = new_id("trial"), params.get("how", "")
@@ -73,9 +75,6 @@ async def _kill_n8n(stage: Stage, run: Run, process: str) -> None:
     run.say("The laptop is reserved. Killed n8n (kill -9).", "error")
 
 
-SCRIPT = "script.release:release"
-
-
 async def script_run(stage: Stage, run: Run, params: dict[str, Any]) -> None:
     """Run an unchanged release script through Temporal, and kill its worker in the middle.
 
@@ -85,11 +84,14 @@ async def script_run(stage: Stage, run: Run, params: dict[str, Any]) -> None:
         params: The options of the button that was pressed.
     """
     stage.workers_ready(run, "script")
+    written = languages.of("script")
+    script = written.program("script")[1]  # the script as this language's worker names it
     process = new_id("script")
     version = process.removeprefix("script-")
-    await attach.start(stage.client, SCRIPT, process, version)
+    await attach.start(stage.client, script, process, version)
     run.workflow_id = process
-    run.say(f"Started python/script/release.py for version {version}. The file knows nothing about Temporal.", "step")
+    file = f"{written.key}/{script.partition(':')[0].replace('.', '/')}.{written.extension}"
+    run.say(f"Started {file} for version {version}. The file knows nothing about Temporal.", "step")
     following = asyncio.create_task(stage.follow(run, process))
     if params.get("how") == "crash":
         killed = await stage.crash_worker_running(process, "eu-west", "script")
