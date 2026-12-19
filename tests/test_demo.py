@@ -42,7 +42,7 @@ async def test_waiting_for_a_button_times_out() -> None:
         (["python", "-m", "tour.start"], None),
         (["python", "-m", "business.worker", "--role", "finance", "--name", "f1"], "finance"),
         (["python", "-m", "business.worker", "--role", "general"], None),
-        (["python", "-m", "script.attach", "script.release:release", "--name", "s1-1"], "script"),
+        (["python", "-m", "script.worker", "--name", "s1-1"], "script"),
         (["python", "-m", "training.worker", "--name", "tr1"], "training"),
         (["/x/.venv-gpu/bin/python", "-u", "-m", "training.worker", "--gpu", "--name", "g1"], "training-gpu"),
         (["bash", "-c", "python -m tour.worker"], None),

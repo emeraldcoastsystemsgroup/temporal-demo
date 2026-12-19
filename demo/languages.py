@@ -74,7 +74,7 @@ import purchase.shared
 import releases.check
 import releases.shared
 import reports.shared
-import script.attach
+import script.shared
 import tickets.attach
 import tickets.shared
 import tour.shared
@@ -128,7 +128,7 @@ SHARED = {
     business.shared.PAYMENTS: "business",
     business.shared.FINANCE: "business",
     n8n.shared.TASK_QUEUE: "n8n",
-    script.attach.TASK_QUEUE: "script",
+    script.shared.TASK_QUEUE: "script",
     tickets.shared.QUEUE: "tickets",
     tickets.attach.SWEEP_ID: "tickets",
     training.shared.TASK_QUEUE: "training",
@@ -146,8 +146,8 @@ language's ending. The task queue of the trainer on the graphics card is not her
 JAVA_LIBRARIES = ROOT / "java" / "build" / "install" / "temporal-demo" / "lib"
 """Where ``./bin/java build`` puts the demo's Java classes and the libraries they need."""
 
-JAVA_OPTIONS = {"script": ["script.Release:release"]}
-"""Kinds whose options are written another way in Java than in Python: the script is named by its class."""
+JAVA_OPTIONS: dict[str, list[str]] = {}
+"""Kinds whose options are written another way in Java than in Python: none at present."""
 
 JAVA_MEMORY = "JAVA_MEMORY"
 """The setting that says how much memory a Java program may take at most, as Java writes it: ``384m``."""

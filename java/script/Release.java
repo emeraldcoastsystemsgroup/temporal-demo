@@ -2,7 +2,7 @@
  * A release program, as many teams have one: `./bin/java script.Release 2.4`. `script/release.py` in Java.
  *
  * Nothing here knows about Temporal. If the computer stops in the middle, somebody has to find out which regions are
- * done; started through `Attach`, the program goes on by itself.
+ * done; released through `Start`, with `Worker` running, each step is an activity and the release goes on by itself.
  *
  * @author Roger Murphy <roger.murphy@emeraldcoastsystemsgroup.com>
  * @version 1.0.0

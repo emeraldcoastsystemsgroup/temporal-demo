@@ -120,16 +120,18 @@ curl -X POST http://localhost:5678/webhook/trial-request \
 
 ### A Python script
 
-A script works the same way with `python/script/attach.py`:
+An ordinary release script, `python/script/release.py` (and `java/script/Release.java`), builds, checks, rolls out
+region by region and tells the team. It is not changed. Each of its four functions becomes an activity, one line around
+the function (`python/script/activities.py`), and `ReleaseScriptWorkflow` (`python/script/workflow.py`) calls them in
+the script's order, with the script's one rule: fewer than 200 passed checks, and nothing is released.
 
 ```bash
-source .venv/bin/activate                                      # the project's Python and libraries
-python -m script.release 2.4                                   # the script alone
-python -m script.attach script.release:release                 # a worker for it
-python -m script.attach script.release:release --start 2.4     # the same script, through Temporal
+source .venv/bin/activate          # the project's Python and libraries
+python -m script.release 2.4       # the script alone
+python -m script.worker            # a worker for it
+python -m script.start 2.4         # the same release, through Temporal
 ```
 
-The wrapper finds the functions that the module defines and makes each call to one a step, labelled with the
-function's description and arguments. To run step 4, the script starts from its first line, steps 1 to 3 return what
-was recorded, step 4 is carried out, and the script is stopped where step 5 begins. What a script does between its
-steps must therefore give the same result each time.
+A worker that dies in the middle of the loop takes nothing with it: another one goes on at the region where it stopped,
+and no region is rolled out twice. A function runs on a thread of its own while its activity heartbeats, so a worker
+that dies is noticed in seconds.

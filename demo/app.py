@@ -76,7 +76,7 @@ import pipeline.workflow
 import purchase.shared
 import releases.shared
 import reports.shared
-import script.attach
+import script.shared
 import tickets.shared
 import training.shared
 from tour.shared import CARRIER_DOWN, STATE_DIR, TASK_QUEUE, WEB_UI, connect
@@ -116,7 +116,7 @@ QUEUES = (
     business.shared.PAYMENTS,
     business.shared.FINANCE,
     n8n.shared.TASK_QUEUE,
-    script.attach.TASK_QUEUE,
+    script.shared.TASK_QUEUE,
     tickets.shared.QUEUE,
     training.shared.TASK_QUEUE,
     training.shared.GPU_TASK_QUEUE,

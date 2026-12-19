@@ -77,6 +77,7 @@ With a local model (Qwen3.6 35B, served by vLLM) for the chat:
 | The same, with the language at the start of every address (`/python/...`, `/java/...`) in place of a header, and a worker asked to stop no longer counted as ready. Two tests of the smoke tool still read the header; corrected, and their file run again: 6 passed | 1,764 | 5 | 2 |
 | The same, with a keyring for the encryption in both languages, histories read through the codec, and a token for the codec server | 1,773 | 5 | 0 |
 | The same, with n8n handing the trial request to a workflow of its own through Temporal's HTTP API, and nothing loaded into n8n. A first run failed on two crash files of Java workers that a build had changed under them; the build now moves new files into place | 1,761 | 5 | 0 |
+| The same, with the release script's functions as activities and its order as a workflow, in place of the wrapper that ran the script from its first line. Two cases of the agent's crash test in Java pairings failed (the crashed harness's answer came back empty); run again alone, all four pairings passed. That test goes with the outside agents in the next change | 1,746 | 5 | 2 |
 
 On the clean machine the skipped tests are those of the Codex, Cline and Antigravity harnesses: separate programs that
 setup does not install. The five skipped on 18 December are the tests of the trainer of a language model, which the

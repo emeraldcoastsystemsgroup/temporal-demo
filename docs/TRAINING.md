@@ -195,10 +195,9 @@ how). On another card or another version of a library the names differ.
 something else, write these seven calls for it and choose it in the worker, as `python/training/worker.py` does with
 `--gpu`.
 
-**Not by attaching.** Elsewhere this project puts Temporal around software without changing it:
-`python/script/attach.py` reads a script and makes each call of one of its functions a step, and
-`python/agent/opencode/plugins/temporal.ts` is a plugin of the agent's harness. That works where
-what a step returns is plain data: a step that is done is not run again, and what was recorded is handed back. A
+**Not one line around a script.** Elsewhere this project makes the functions of software that exists into
+activities, one line around each, as `python/script/activities.py` does with a release script. That works where what a
+step returns is plain data: a step that is done is not run again, and what was recorded is handed back. A
 trainer's state is an adapter on a graphics card. It cannot be handed back from a record; it has to be loaded from a
 checkpoint. So the seam here is seven calls and not one line. A callback added to a training script that exists could
 record the rows and the checkpoints and stop the run. To go back and forward, the script would still have to start from

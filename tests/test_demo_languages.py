@@ -186,12 +186,12 @@ def test_the_first_language_is_python_and_an_unknown_choice_means_python() -> No
 
 
 def test_a_java_worker_is_the_python_module_with_its_last_part_capitalised(java_built: Callable[..., None]) -> None:
-    java_built("tour.Worker", "releases.Worker", "script.Attach", "business.Worker", "busy.Worker")
+    java_built("tour.Worker", "releases.Worker", "script.Worker", "business.Worker", "busy.Worker")
     assert JAVA.program("orders") == ["tour.Worker"]
     assert JAVA.program("invoices-v2") == ["releases.Worker", "--build", "v2"]
     assert JAVA.program("finance") == ["business.Worker", "--role", "finance"]
     assert JAVA.program("busy-quotes") == ["busy.Worker", "--part", "quotes"]
-    assert JAVA.program("script") == ["script.Attach", "script.Release:release"], "the one option Java writes its way"
+    assert JAVA.program("script") == ["script.Worker"]
     started = languages.launch("orders", "w7", JAVA)
     classes = str(languages.JAVA_LIBRARIES / "*")
     assert started.argv == ["/usr/bin/java", "-Xmx384m", "-cp", classes, "tour.Worker", "--name", "w7", "--grace", "10"]
@@ -656,7 +656,7 @@ def test_the_pool_starts_in_python_what_java_does_not_have_and_never_a_program_t
         (["/x/.venv/bin/python", "-u", "-m", "tour.worker", "--name", "w2"], ("orders", "python")),
         (["/usr/bin/java", "-Xmx384m", "-cp", "/x/lib/*", "tour.Worker", "--name", "w2"], ("orders", "java")),
         (["java", "-cp", "/x/lib/*", "releases.Worker", "--build", "v2", "--name", "v2-1"], ("invoices-v2", "java")),
-        (["java", "-cp", "/x/lib/*", "script.Attach", "script.Release:release"], ("script", "java")),
+        (["java", "-cp", "/x/lib/*", "script.Worker"], ("script", "java")),
         (["java", "-cp", "/x/lib/*", "training.Worker"], ("training", "java")),
         (["java", "-cp", "/x/lib/*", "business.Worker", "--role", "general"], None),
         (["java", "-cp", "/x/lib/*", "tour.Start", "--amount", "50"], None),

@@ -145,7 +145,8 @@ CATALOG = [
              [Button("Twice", {"how": "twice"}), Button("Never", {"how": "never"})],
              failures.messages, FAILURES, "business"),
     Scenario("script", "Can a script we already have survive a crash?",
-             "Yes, as it is. A wrapper reads the script, finds its functions, and makes every call to one a step.",
+             "Yes, as it is. Each of its functions becomes an activity, one line around it, and a short workflow "
+             "calls them in the script's order.",
              [Button("Run the release script"), Button("Kill it in the middle", {"how": "crash"})],
              attached.script_run, EXISTING, "business"),
     Scenario("n8n", "Can Temporal protect a workflow tool we already have?",

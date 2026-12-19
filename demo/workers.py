@@ -44,7 +44,7 @@ COMMANDS = {
     "reports": ["reports.worker"],
     "batch": ["batch.worker"],
     "finance": ["business.worker", "--role", "finance"],
-    "script": ["script.attach", "script.release:release"],
+    "script": ["script.worker"],
     "tickets": ["tickets.worker"],
     "busy-jobs": ["busy.worker", "--part", "jobs"],
     "busy-quotes": ["busy.worker", "--part", "quotes"],

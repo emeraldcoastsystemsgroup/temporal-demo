@@ -1,7 +1,8 @@
 """A release script, as many teams have one: ``python -m script.release 2.4``.
 
 Nothing here knows about Temporal. If the computer stops in the middle, somebody has to find out which regions are
-done; started through ``attach.py``, the script goes on by itself.
+done; released through ``start.py``, with ``worker.py`` running, each step is an activity and the release goes on
+by itself.
 
 Author: Roger Murphy <roger.murphy@emeraldcoastsystemsgroup.com>
 Version: 1.0.0

@@ -83,7 +83,7 @@ The Java workers the pages start take at most `JAVA_MEMORY` of memory each (`384
 | `purchase` | `PurchaseWorkflow` | 5 | yes | 1 workflow, 5 steps |
 | `releases` | `InvoiceWorkflow` | 3 | yes | 1 workflow, 3 steps |
 | `reports` | `ReportWorkflow` | 2 | yes | 1 workflow, 2 steps |
-| `script` | `ScriptWorkflow` | 1 | yes | 1 workflow, 1 step |
+| `script` | `ReleaseScriptWorkflow` | 4 | yes | 1 workflow, 4 steps |
 | `tickets` | `SweepWorkflow`, `TicketWorkflow` | 1 | yes | 2 workflows, 1 step |
 | `tour` | `OrderWorkflow` | 6 | yes | 1 workflow, 6 steps |
 | `training` | `TrainingWorkflow` | 4 | yes | 1 workflow, its steps stay in Python |
@@ -139,14 +139,13 @@ each is handled in one shared place.
 | A file lock | `flock` | `FileChannel.lock`, another kind of lock that `flock` does not see | Both lock `<file>.lock` with the kind Java has |
 | Signals | The event loop takes them | No public way | `java/blocks/Runner.java` |
 | The order of names in JSON | Alphabetical | In the order of the fields | `Connect.converter()` sorts them, so both write the same bytes |
-| A blocking call in a step | A cancel interrupts the `await` | The thread is blocked and hears nothing | The call runs on a second thread while the step's own thread heartbeats every 0.5 s (`java/script/Attach.java`) |
+| A blocking call in a step | A cancel interrupts the `await` | The thread is blocked and hears nothing | The call runs on a second thread while the step's own thread heartbeats every 0.5 s (`java/script/ActivitiesImpl.java`) |
 | A child workflow | Starts with the parent close policy TERMINATE and the id reuse ALLOW_DUPLICATE | Sends neither | `java/batch/BatchWorkflowImpl.java` sets both. Neither SDK hands the parent's memo to a child: both languages pass `steps_queue` on |
 | A limit on open children | A semaphore and one coroutine for each child | Real threads, 600 at most for each worker | One thread, a counter and `Workflow.await` |
 | Encrypted values | The failure's text is encrypted too | Only when asked | `CodecDataConverter(converter, codecs, true)`; `java/blocks/Codec.java` reads and writes what `python/blocks/codec.py` does, byte for byte |
 | A patch of running code | `workflow.patched("early-discount")` writes the marker `core_patch` | `Workflow.getVersion(...)` writes the marker `Version` | Not made the same: each language replays the histories it wrote (`java/releases/Check.java`) |
 | Replaying a history | The replayer is in the SDK | `WorkflowReplayer` is in a testing library | `Worker.replayWorkflowExecution` on a worker that is never started |
 | A socket file | Any HTTP client | Java 8 cannot open one | gRPC's own copy of Netty (`java/blocks/SocketHttp.java`); on Linux only |
-| A script's steps | A decorator; the label is the docstring | No decorators, no comments at run time | An interface and a proxy; the label is the method's name in words (`java/script/Attach.java`) |
 | A command line that is wrong | `usage:` and `error: …`, status 2 | `error: …`, status 2 | The same words after `error:` |
 | A request that gets no answer | `httpx` sends it once | `HttpURLConnection` sends a POST a second time by itself | `sun.net.http.retryPost=false` in `java/business/Systems.java`; a test counts the requests |
 | A network failure's words | `httpx`'s: `All connection attempts failed`, `ReadTimeout` | Java's exception names | `Systems.problem` writes `httpx`'s words |

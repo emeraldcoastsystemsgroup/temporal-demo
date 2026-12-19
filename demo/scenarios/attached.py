@@ -10,8 +10,9 @@ import asyncio
 from typing import Any
 
 import n8n.shared
+import script.shared
 from business.start import new_id
-from script import attach, release
+from script import release
 
 from .. import languages
 from .base import Run, Stage
@@ -97,7 +98,7 @@ async def _kill_worker(stage: Stage, run: Run, suffix: str) -> None:
 
 
 async def script_run(stage: Stage, run: Run, params: dict[str, Any]) -> None:
-    """Run an unchanged release script through Temporal, and kill its worker in the middle.
+    """Release a version through the release script's workflow, and kill its worker in the middle.
 
     Args:
         stage: The client, the workers and the helpers that demonstrations share.
@@ -106,15 +107,13 @@ async def script_run(stage: Stage, run: Run, params: dict[str, Any]) -> None:
     """
     stage.workers_ready(run, "script")
     written = languages.of("script")
-    script = written.program("script")[1]  # the script as this language's worker names it
     process = new_id("script")
     version = process.removeprefix("script-")
-    # The job holds the arguments and the first step, which the Python wrapper reads from the Python script; the
-    # worker of the chosen language then runs its own copy of the script, which comes to the same steps.
-    await attach.start(stage.client, languages.FIRST.program("script")[1], process, version)
+    await stage.client.start_workflow(script.shared.WORKFLOW, version, id=process, task_queue=script.shared.TASK_QUEUE)
     run.workflow_id = process
-    file = f"{written.key}/{script.partition(':')[0].replace('.', '/')}.{written.extension}"
-    run.say(f"Started {file} for version {version}. The file knows nothing about Temporal.", "step")
+    file = {"python": "python/script/release.py", "java": "java/script/Release.java"}.get(written.key, "the script")
+    run.say(f"Released version {version}: each function of {file} is one step. The file knows nothing about Temporal.",
+            "step")  # fmt: skip
     following = asyncio.create_task(stage.follow(run, process))
     if params.get("how") == "crash":
         killed = await stage.crash_worker_running(process, "eu-west", "script")
@@ -125,5 +124,5 @@ async def script_run(stage: Stage, run: Run, params: dict[str, Any]) -> None:
     expected = 3 + len(release.REGIONS)
     if len(lines) != expected:
         raise AssertionError(f"the script did {len(lines)} things instead of {expected}")
-    run.say("The wrapper found the script's functions by itself. For each step the script runs from the top; what is "
-            "done returns its recorded result.", "point")  # fmt: skip
+    run.say("Each of the script's functions is an activity, one line around it, and the workflow calls them in the "
+            "script's order. The region that was done was not rolled out again.", "point")  # fmt: skip
