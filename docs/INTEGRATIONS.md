@@ -100,5 +100,5 @@ comment has to begin with one of the choices, or with "yes" for the first. The m
 | `python/tickets/attach.py` | Prepares the ticket system: people, project, labels, webhook, schedule |
 | `k3s/tickets.yaml` | The ticket system in Kubernetes |
 
-For a workflow tool that has no such description, see how Temporal is attached to n8n in
+For a workflow tool that has no such description, see how n8n hands a process to Temporal with its own nodes in
 [Business processes](BUSINESS.md).

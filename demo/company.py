@@ -126,18 +126,21 @@ class Company:
         """
         return len(await self.kubernetes.call("shipping", "GET", "/facts", params={"reference": f"{batch}-*"}))
 
-    async def request_trial(self, reference: str, name: str, value: int, *, covered: bool = True) -> None:
+    async def request_trial(
+        self, reference: str, name: str, value: int, *, covered: bool = True, queue: str = "n8n"
+    ) -> None:
         """Send a request to n8n's own web address, as a web shop would.
 
         Args:
             reference: The request's id, which is also the workflow's.
             name: The customer's name.
             value: The order's value in dollars.
-            covered: Whether Temporal looks after the run.
+            covered: Whether n8n hands the request to Temporal, or makes the calls with its own nodes.
+            queue: The task queue n8n starts the workflow on: its language's.
         """
         body = {"reference": reference, "name": name, "item": "laptop", "value": value}
-        headers = {"X-Temporal-Workflow": reference if covered else "none"}
-        await self.kubernetes.call("n8n", "POST", "/webhook/trial-request", json=body, headers=headers)
+        path = "/webhook/trial-request" if covered else "/webhook/trial-request-alone"
+        await self.kubernetes.call("n8n", "POST", path, json=body, headers={"X-Temporal-Task-Queue": queue})
 
     async def documents_arrive(self, customer_id: str) -> None:
         """Send an applicant's missing documents to the identity provider.

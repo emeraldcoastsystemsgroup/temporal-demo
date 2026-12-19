@@ -302,18 +302,18 @@ class Cluster:
 async def test_a_part_with_pods_runs_in_java_only_when_the_cluster_has_its_java_deployments(
     java_built: Callable[..., None],
 ) -> None:
-    java_built("business.Worker")
+    java_built("business.Worker", "n8n.Worker")
     assert languages.unable(JAVA, "business") == NOT_IN_CLUSTER, "nobody has asked a cluster"
     for cluster in (Cluster(running=False), Cluster("general-worker", "payments-worker", "general-worker-java")):
         languages.attach(cluster)
         await languages.look()
         assert languages.unable(JAVA, "business") == NOT_IN_CLUSTER
-    both = Cluster("general-worker-java", "payments-worker-java")
-    languages.attach(both)
+    every = Cluster("general-worker-java", "payments-worker-java", "n8n-worker-java")
+    languages.attach(every)
     await languages.look()
     await languages.look()
-    assert both.asked == 2, "it is asked once for each deployment, and not again within half a minute"
-    assert languages.unable(JAVA, "business") == ""
+    assert every.asked == 3, "it is asked once for each deployment, and not again within half a minute"
+    assert languages.unable(JAVA, "business") == languages.unable(JAVA, "n8n") == ""
     languages.choose("java")
     assert languages.named("general-worker") == "general-worker-java"
     assert languages.named("business-finance") == "business-finance-java"

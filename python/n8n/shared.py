@@ -1,4 +1,4 @@
-"""What n8n, the workflow and the activities pass to each other.
+"""What n8n hands to the workflow, and what the workflow and its steps share.
 
 Author: Roger Murphy <roger.murphy@emeraldcoastsystemsgroup.com>
 Version: 1.0.0
@@ -6,42 +6,34 @@ Version: 1.0.0
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
-from typing import Any
+from dataclasses import dataclass
 
 TASK_QUEUE = "n8n"
+"""The task queue n8n starts the workflow on. The webhook's request may name another, such as ``n8n-java``."""
+
+WORKFLOW = "TrialRequestWorkflow"
+"""The workflow's name, as n8n's HTTP Request node names it."""
+
+MANAGER_ABOVE = 1000
+"""A trial worth more than this many dollars is told to the account manager as well."""
+
+WAIT_SECONDS = 3
+"""How long the process waits after the device is reserved, as the n8n workflow did."""
 
 
 @dataclass
-class Request:
-    """The web request that started a run, so it can be sent again."""
+class TrialRequest:
+    """A customer's request for a trial device, as the web shop sent it to n8n's webhook.
 
-    method: str
-    path: str
-    body: Any = None
+    Attributes:
+        reference: The request's id, which is also the workflow's. Each step's idempotency key begins with it,
+            and n8n starts the workflow with ``USE_EXISTING``, so a request that is sent twice runs once.
+        name: The customer's name.
+        item: The device.
+        value: The device's value in dollars.
+    """
 
-
-@dataclass
-class Start:
-    """One run of an n8n workflow: the request, and the name of its first node."""
-
-    request: Request
-    node: str
-
-
-@dataclass
-class Finished:
-    """One node that ran: what it gave, or the error it ended with. ``next`` is the node that follows, if any."""
-
-    node: str
-    output: Any = None
-    error: dict[str, str] | None = None
-    next: str | None = None
-
-
-@dataclass
-class Again:
-    """A run to send to n8n again, with what is recorded of it."""
-
-    request: Request
-    finished: list[Finished] = field(default_factory=list)
+    reference: str
+    name: str
+    item: str = "laptop"
+    value: float = 0

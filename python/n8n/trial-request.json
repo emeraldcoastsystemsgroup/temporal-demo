@@ -16,13 +16,13 @@
       "parameters": {
         "httpMethod": "POST",
         "path": "trial-request",
-        "responseMode": "onReceived",
+        "responseMode": "lastNode",
         "options": {}
       }
     },
     {
-      "id": "record",
-      "name": "Open the customer record",
+      "id": "start",
+      "name": "Start the process in Temporal",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
@@ -31,148 +31,10 @@
       ],
       "parameters": {
         "method": "POST",
-        "url": "http://customers/customers",
-        "sendHeaders": true,
-        "headerParameters": {
-          "parameters": [
-            {
-              "name": "Idempotency-Key",
-              "value": "={{ $('Trial requested').item.json.body.reference }} record"
-            }
-          ]
-        },
+        "url": "={{ 'http://temporal:7243/api/v1/namespaces/default/workflows/' + encodeURIComponent($json.body.reference) }}",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ reference: $('Trial requested').item.json.body.reference, name: $('Trial requested').item.json.body.name }) }}",
-        "options": {}
-      }
-    },
-    {
-      "id": "reserve",
-      "name": "Reserve the device",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
-      "position": [
-        440,
-        0
-      ],
-      "parameters": {
-        "method": "POST",
-        "url": "http://inventory/reservations",
-        "sendHeaders": true,
-        "headerParameters": {
-          "parameters": [
-            {
-              "name": "Idempotency-Key",
-              "value": "={{ $('Trial requested').item.json.body.reference }} reserve"
-            }
-          ]
-        },
-        "sendBody": true,
-        "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ reference: $('Trial requested').item.json.body.reference, lines: [{ item: $('Trial requested').item.json.body.item, quantity: 1 }] }) }}",
-        "options": {}
-      }
-    },
-    {
-      "id": "wait",
-      "name": "Wait 3 seconds",
-      "type": "n8n-nodes-base.wait",
-      "typeVersion": 1.1,
-      "position": [
-        660,
-        0
-      ],
-      "webhookId": "trial-wait",
-      "parameters": {
-        "amount": 3,
-        "unit": "seconds"
-      }
-    },
-    {
-      "id": "worth",
-      "name": "Worth more than $1,000?",
-      "type": "n8n-nodes-base.if",
-      "typeVersion": 2.2,
-      "position": [
-        880,
-        0
-      ],
-      "parameters": {
-        "conditions": {
-          "options": {
-            "caseSensitive": true,
-            "leftValue": "",
-            "typeValidation": "strict",
-            "version": 2
-          },
-          "combinator": "and",
-          "conditions": [
-            {
-              "id": "worth-1",
-              "leftValue": "={{ $('Trial requested').item.json.body.value }}",
-              "rightValue": 1000,
-              "operator": {
-                "type": "number",
-                "operation": "gt"
-              }
-            }
-          ]
-        },
-        "options": {}
-      }
-    },
-    {
-      "id": "manager",
-      "name": "Tell the account manager",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
-      "position": [
-        1100,
-        -100
-      ],
-      "parameters": {
-        "method": "POST",
-        "url": "http://notices/notices",
-        "sendHeaders": true,
-        "headerParameters": {
-          "parameters": [
-            {
-              "name": "Idempotency-Key",
-              "value": "={{ $('Trial requested').item.json.body.reference }} manager"
-            }
-          ]
-        },
-        "sendBody": true,
-        "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ reference: $('Trial requested').item.json.body.reference, text: 'Account manager: trial for ' + $('Trial requested').item.json.body.name }) }}",
-        "options": {}
-      }
-    },
-    {
-      "id": "customer",
-      "name": "Tell the customer",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
-      "position": [
-        1320,
-        0
-      ],
-      "parameters": {
-        "method": "POST",
-        "url": "http://notices/notices",
-        "sendHeaders": true,
-        "headerParameters": {
-          "parameters": [
-            {
-              "name": "Idempotency-Key",
-              "value": "={{ $('Trial requested').item.json.body.reference }} customer"
-            }
-          ]
-        },
-        "sendBody": true,
-        "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ reference: $('Trial requested').item.json.body.reference, text: 'Your trial device is on its way' }) }}",
+        "jsonBody": "={{ JSON.stringify({ workflowType: { name: 'TrialRequestWorkflow' }, taskQueue: { name: $json.headers['x-temporal-task-queue'] || 'n8n' }, input: [{ reference: $json.body.reference, name: $json.body.name, item: $json.body.item, value: $json.body.value }], workflowIdConflictPolicy: 'WORKFLOW_ID_CONFLICT_POLICY_USE_EXISTING' }) }}",
         "options": {}
       }
     }
@@ -182,69 +44,7 @@
       "main": [
         [
           {
-            "node": "Open the customer record",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Open the customer record": {
-      "main": [
-        [
-          {
-            "node": "Reserve the device",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Reserve the device": {
-      "main": [
-        [
-          {
-            "node": "Wait 3 seconds",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Wait 3 seconds": {
-      "main": [
-        [
-          {
-            "node": "Worth more than $1,000?",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Worth more than $1,000?": {
-      "main": [
-        [
-          {
-            "node": "Tell the account manager",
-            "type": "main",
-            "index": 0
-          }
-        ],
-        [
-          {
-            "node": "Tell the customer",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Tell the account manager": {
-      "main": [
-        [
-          {
-            "node": "Tell the customer",
+            "node": "Start the process in Temporal",
             "type": "main",
             "index": 0
           }

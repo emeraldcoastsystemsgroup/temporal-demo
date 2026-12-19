@@ -196,8 +196,8 @@ something else, write these seven calls for it and choose it in the worker, as `
 `--gpu`.
 
 **Not by attaching.** Elsewhere this project puts Temporal around software without changing it:
-`python/script/attach.py` reads a script and makes each call of one of its functions a step, `python/n8n/attach.cjs` is
-loaded into n8n, and `python/agent/opencode/plugins/temporal.ts` is a plugin of the agent's harness. That works where
+`python/script/attach.py` reads a script and makes each call of one of its functions a step, and
+`python/agent/opencode/plugins/temporal.ts` is a plugin of the agent's harness. That works where
 what a step returns is plain data: a step that is done is not run again, and what was recorded is handed back. A
 trainer's state is an adapter on a graphics card. It cannot be handed back from a record; it has to be loaded from a
 checkpoint. So the seam here is seven calls and not one line. A callback added to a training script that exists could

@@ -77,7 +77,7 @@ The Java workers the pages start take at most `JAVA_MEMORY` of memory each (`384
 | `business` | `OnboardingWorkflow`, `OrderToCashWorkflow`, `SubscriptionWorkflow` | 12 | yes | 3 workflows, 12 steps |
 | `busy` | `JobWorkflow`, `QuoteWorkflow` | 2 | yes | 2 workflows, 2 steps |
 | `live` | `IncidentWorkflow`, `LiveOrderWorkflow`, `ReleaseWorkflow` | 9 | yes | 3 workflows, 9 steps |
-| `n8n` | `N8nWorkflow` | 2 | yes | 1 workflow, 2 steps |
+| `n8n` | `TrialRequestWorkflow` | 4 | yes | 1 workflow, 4 steps |
 | `payroll` | `PayrollWorkflow` | 2 | yes | 1 workflow, 2 steps |
 | `pipeline` | `FiveStepProcess` | 5 | yes | 1 workflow, 5 steps |
 | `purchase` | `PurchaseWorkflow` | 5 | yes | 1 workflow, 5 steps |
@@ -139,7 +139,7 @@ each is handled in one shared place.
 | A file lock | `flock` | `FileChannel.lock`, another kind of lock that `flock` does not see | Both lock `<file>.lock` with the kind Java has |
 | Signals | The event loop takes them | No public way | `java/blocks/Runner.java` |
 | The order of names in JSON | Alphabetical | In the order of the fields | `Connect.converter()` sorts them, so both write the same bytes |
-| A blocking call in a step | A cancel interrupts the `await` | The thread is blocked and hears nothing | The call runs on a second thread while the step's own thread heartbeats every 0.5 s (`java/n8n/ActivitiesImpl.java`) |
+| A blocking call in a step | A cancel interrupts the `await` | The thread is blocked and hears nothing | The call runs on a second thread while the step's own thread heartbeats every 0.5 s (`java/script/Attach.java`) |
 | A child workflow | Starts with the parent close policy TERMINATE and the id reuse ALLOW_DUPLICATE | Sends neither | `java/batch/BatchWorkflowImpl.java` sets both. Neither SDK hands the parent's memo to a child: both languages pass `steps_queue` on |
 | A limit on open children | A semaphore and one coroutine for each child | Real threads, 600 at most for each worker | One thread, a counter and `Workflow.await` |
 | Encrypted values | The failure's text is encrypted too | Only when asked | `CodecDataConverter(converter, codecs, true)`; `java/blocks/Codec.java` reads and writes what `python/blocks/codec.py` does, byte for byte |

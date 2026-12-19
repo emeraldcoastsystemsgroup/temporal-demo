@@ -64,3 +64,42 @@ tasks.withType(Javadoc).configureEach {
     options.windowTitle = 'The Temporal demo in Java'
     options.docTitle = 'The Temporal demo in Java: the same workflows, steps and workers as python/'
 }
+
+// Programs read their classes from build/install/temporal-demo/lib while they run, and a build may come while they do:
+// the pages keep workers running. A jar written over in place changes under such a program, and Java ends it with a
+// SIGSEGV. So installDist builds into build/staging/temporal-demo/, and each file that changed is then moved into
+// build/install/: a move gives it a new file, and a program that runs keeps reading the old one until it ends.
+def staging = layout.buildDirectory.dir('staging/temporal-demo')
+def installed = layout.buildDirectory.dir('install/temporal-demo')
+tasks.named('installDist', Sync) {
+    destinationDir = staging.get().asFile
+    doLast {
+        def from = staging.get().asFile.toPath()
+        def into = installed.get().asFile.toPath()
+        def kept = [] as Set
+        java.nio.file.Files.walk(from).withCloseable { paths ->
+            paths.filter { java.nio.file.Files.isRegularFile(it) }.forEach { built ->
+                def name = from.relativize(built)
+                kept << name.toString()
+                def target = into.resolve(name.toString())
+                if (java.nio.file.Files.exists(target) && java.nio.file.Files.mismatch(built, target) == -1L) {
+                    return
+                }
+                java.nio.file.Files.createDirectories(target.parent)
+                def fresh = target.resolveSibling(target.fileName.toString() + '.new')
+                java.nio.file.Files.copy(built, fresh, java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                    java.nio.file.StandardCopyOption.COPY_ATTRIBUTES)
+                java.nio.file.Files.move(fresh, target, java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+            }
+        }
+        if (java.nio.file.Files.exists(into)) {
+            java.nio.file.Files.walk(into).withCloseable { paths ->
+                paths.filter { java.nio.file.Files.isRegularFile(it) }
+                    .filter { !kept.contains(into.relativize(it).toString()) }
+                    .toList()
+                    .each { java.nio.file.Files.delete(it) }
+            }
+        }
+    }
+}

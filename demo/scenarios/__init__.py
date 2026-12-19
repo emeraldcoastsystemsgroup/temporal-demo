@@ -149,9 +149,9 @@ CATALOG = [
              [Button("Run the release script"), Button("Kill it in the middle", {"how": "crash"})],
              attached.script_run, EXISTING, "business"),
     Scenario("n8n", "Can Temporal protect a workflow tool we already have?",
-             "Yes. A wrapper attaches itself to n8n as it starts and makes every node a Temporal step. The workflow in "
-             "n8n stays as it is.",
-             [Button("Run the n8n workflow"), Button("Kill n8n in the middle", {"how": "crash"}),
+             "Yes. n8n takes the request on its webhook and starts the process in Temporal with its own HTTP Request "
+             "node. Nothing is added to n8n, and the process outlives it.",
+             [Button("Run the n8n workflow"), Button("Kill n8n and the worker in the middle", {"how": "crash"}),
               Button("The same kill, without Temporal", {"how": "alone"}),
               Button("Switch e-mail off", {"how": "down"})], attached.n8n_run, EXISTING, "business"),
     Scenario("replicas", "What changes when the YAML says 4 workers instead of 1?",

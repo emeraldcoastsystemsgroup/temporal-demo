@@ -36,7 +36,7 @@ serves runs in either language.
 | 8 | What about a system behind a firewall, that is offline? | The finance worker is off; the invoice waits in its queue until it is back |
 | 9 | What if a message arrives twice, or never? | Twice counts once; without one, the workflow asks |
 | 10 | Can a script we already have survive a crash? | An ordinary release script, unchanged, killed in the middle of its loop |
-| 11 | Can Temporal protect a workflow tool we already have? | The real n8n, unchanged: killed in the middle with Temporal attached, and without |
+| 11 | Can Temporal protect a workflow tool we already have? | The real n8n, as it comes, hands the request to Temporal with its own nodes; n8n and the worker killed in the middle, and the same kill without Temporal |
 | 12 | What changes when the YAML says 4 workers instead of 1? | 40 orders shipped in 24 s with one pod and 5 s with four. The invoices take as long as before: the finance system takes one at a time |
 | 13 | Does all of it still work? | **Run every test**: these, and the ones of [Distributed systems](DISTRIBUTED.md) and [Integrations](INTEGRATIONS.md): 23 tests, one after another, in about six minutes |
 
@@ -53,7 +53,7 @@ The same program (`python/business/worker.py`) runs in three roles, each on its 
 The same roles are written in Java (`java/business/Worker.java`). In Kubernetes they are `general-worker-java` and
 `payments-worker-java` (`k3s/workers-java.yaml`, image `k3s/java.Dockerfile`), on the same task queues with `-java` at
 the end. With Java chosen on the page, a business process runs on them. A Java pod takes 200 to 230 MB, a Python one
-less than 100 MB, so the three Java pods take about 0.7 GB of the cluster's 3 GB.
+less than 100 MB. With `n8n-worker-java` (below), the four Java pods take about 0.9 GB of the cluster's 4 GB.
 
 ## The services and their faults
 
@@ -73,7 +73,7 @@ bin/k3s kubectl get all -n business
 bin/k3s stop               # `up` brings it back with its databases; `wipe` removes them
 ```
 
-It is one container with at most 3 GB of memory. `kubectl` runs inside it, so these commands cannot reach any other
+It is one container with at most 4 GB of memory. `kubectl` runs inside it, so these commands cannot reach any other
 cluster. The business page uses an account limited to the `business` namespace (`k3s/cluster.yaml`). It has no access
 to Secret objects. It may scale only the deployments the page scales, and change the pod template of one deployment,
 `general-worker`, which is how the page releases it. In Kubernetes, whoever may change a pod template can start a pod
@@ -82,46 +82,41 @@ the node itself (`kill -9`), through Docker.
 
 ## Temporal around what is already there
 
-**n8n** runs as it comes from its makers, in a pod of its own. One setting in `k3s/n8n.yaml` loads
-`python/n8n/attach.cjs` into its process. As n8n loads its code, the wrapper looks for the class that runs nodes, reads
-the names of that method's parameters from its source, and puts itself in front of it. Then each run started by a
-webhook gets a workflow in Temporal, and each node is an activity:
+**n8n** runs as it comes from its makers, in a pod of its own, and nothing is loaded into it. It hands the process to
+Temporal with two of its own nodes, in the workflow "Trial request" (`python/n8n/trial-request.json`):
 
-1. n8n's loop comes to a node. The wrapper holds it until the activity for that step starts.
-2. The node runs, and its output completes the activity. When a system does not answer, the activity fails, Temporal
-   waits, and the node runs again.
-3. If n8n dies, the same request is sent to it again with the recorded outputs. Finished nodes return theirs without
-   running, and the run goes on where it stopped.
+1. A **Webhook** node takes the web shop's request.
+2. An **HTTP Request** node starts `TrialRequestWorkflow` through Temporal's HTTP API
+   (`POST http://temporal:7243/api/v1/namespaces/default/workflows/<reference>`), with the request as its input and
+   `WORKFLOW_ID_CONFLICT_POLICY_USE_EXISTING`, so a request that arrives twice starts one process. The task queue is the
+   one the request's header `X-Temporal-Task-Queue` names, `n8n` without one, so the page decides the language.
 
-The worker for this runs in the same pod (a sidecar), so the wrapper is not reachable from outside it. If an n8n update
-renames what the wrapper needs, it says so in n8n's log and n8n runs as usual. Runs started by a schedule or by hand
-are not covered, because only a request can be sent again. Outputs are stored in Temporal, so they must be smaller
-than 2 MB, and what they contain can be read there.
+From there the process is Temporal's: `python/n8n/workflow.py` (and `java/n8n/`) makes the calls that n8n's nodes made,
+in the same order and with the same idempotency keys: open the customer record, reserve the device, wait 3 seconds,
+tell the account manager when the device is worth more than $1,000, and tell the customer. Its worker is a deployment
+of its own, `n8n-worker` (and `n8n-worker-java`), so the process outlives n8n and any one worker.
+
+The second workflow, "Trial request, without Temporal" (`trial-request-alone.json`), makes the same calls with n8n's own
+nodes. The demonstration kills n8n in the middle of each: the first loses nothing, the second loses the run.
 
 The editor is at http://localhost:5678 (`demo@example.com`, password `temporal-demo`; only this computer can open
-it). The sample workflow is "Trial request".
+it).
 
-### Drop in a workflow of your own
+### Hand a workflow of your own to Temporal
 
-1. Open http://localhost:5678 and build a workflow, or import one from a file. It must begin with a **Webhook** node,
-   because only a request can be sent again.
-2. Press **Publish**.
-3. Send it a request. The header names the workflow in Temporal; without it the name is `n8n-` and n8n's own number.
-4. Watch it at `http://localhost:8400/watch?id=<the name>`. Every node is an activity, loops included.
+1. Write the process as a Temporal workflow, and run its worker.
+2. In n8n, build a workflow that begins with a **Webhook** node and starts it with an **HTTP Request** node, as "Trial
+   request" does. Press **Publish**.
+3. Send it a request, and watch the process at `http://localhost:8400/python/watch?id=<the reference>`.
 
 With the sample workflow:
 
 ```bash
-ID=my-run-1
+ID=trial-my-run-1
 curl -X POST http://localhost:5678/webhook/trial-request \
-  -H 'Content-Type: application/json' -H "X-Temporal-Workflow: $ID" \
+  -H 'Content-Type: application/json' -H 'X-Temporal-Task-Queue: n8n' \
   -d "{\"reference\": \"$ID\", \"name\": \"Pat Lee\", \"item\": \"laptop\", \"value\": 1200}"
 ```
-
-Nothing in the workflow refers to Temporal, and the wrapper knows nothing about the workflow. To attach another n8n,
-give it the same two things as `k3s/n8n.yaml` does: `NODE_OPTIONS=--require /path/to/attach.cjs`, and the worker
-(`python -m n8n.worker`) beside it. Both need to find Temporal: `TEMPORAL_HTTP` for the wrapper, `TEMPORAL_ADDRESS` for
-the worker.
 
 ### A Python script
 

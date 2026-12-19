@@ -33,3 +33,7 @@ java/.project
 java/.classpath
 java/.settings/
 java/.factorypath
+
+# What a Java program writes when it crashes, in the folder it ran in
+hs_err_pid*.log
+replay_pid*.log

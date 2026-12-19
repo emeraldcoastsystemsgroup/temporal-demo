@@ -20,7 +20,7 @@ no prefix: `from tour.shared import connect`, `python -m tour.worker`.
 | `services/` | The seven systems as microservices, each with its own database, the receiver for their messages, and the checkout that the Live code page releases and breaks |
 | `python/business/` | The three business processes, their steps, and the worker with its three roles |
 | `k3s/`, `bin/k3s` | The Kubernetes cluster, the YAML for the services, the workers, n8n and the ticket system, and the script that runs it |
-| `python/n8n/` | The wrapper that attaches to n8n (`attach.cjs`), its workflow, activities and worker, and the sample n8n workflow |
+| `python/n8n/` | The trial request that n8n hands to Temporal: its workflow, activities and worker, and the two n8n workflows |
 | `python/connect/` | One connector for every product that describes its API: the products (`products.toml`, `products.py`), their descriptions (`describe.py`), the activity that carries out any operation (`call.py`), what a workflow calls (`shared.py`) and signed webhooks (`hooks.py`) |
 | `python/tickets/` | Tickets worked on by a workflow: the workflow and its sweep, the way from a webhook to it (`door.py`), and what prepares the ticket system (`attach.py`) |
 | `python/busy/` | Two queues with too much to do: jobs of two customers, and prices from a partner that refuses more than five requests a second |
@@ -151,7 +151,7 @@ pytest                                      # about five minutes, on the SDK's t
 python -m tools.record_histories            # record tests/histories/*-<version>.json again from the code as it is
 ./bin/java build                            # the Java, with every warning an error
 python -m tools.languages                   # the Java against the Python: workflows, steps, signals, fields
-npx prettier@3.6.2 --check "demo/static/**/*.{js,css}" "python/n8n/*.cjs" "python/agent/opencode/plugins/*.ts" "tests/engine/*.cjs"
+npx prettier@3.6.2 --check "demo/static/**/*.{js,css}" "python/agent/opencode/plugins/*.ts"
 ```
 
 Opening the folder in VS Code (`code .` in the `temporal-demo` folder) uses `.vscode/`: the project's `.venv` as the

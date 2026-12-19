@@ -1,7 +1,10 @@
-# The real n8n, unchanged, with Temporal attached to it, and the worker that goes with it in the same pod.
+# The real n8n, as it comes, and the worker of the processes it hands to Temporal, in a pod of its own.
 #
-# One line attaches it: NODE_OPTIONS below loads python/n8n/attach.cjs into n8n's process. The editor is at
-# http://127.0.0.1:5678 (demo@example.com, password temporal-demo); only this computer can open it.
+# n8n gets two workflows (python/n8n). "Trial request" receives the request on its webhook and starts
+# TrialRequestWorkflow through Temporal's HTTP API, with its own HTTP Request node; the process then runs in Temporal, on
+# n8n-worker. "Trial request, without Temporal" makes the same calls with n8n's own nodes, to compare. Nothing is loaded
+# into n8n. The editor is at http://127.0.0.1:5678 (demo@example.com, password temporal-demo); only this computer can
+# open it.
 #
 # Author: Roger Murphy <roger.murphy@emeraldcoastsystemsgroup.com>
 # Version: 1.0.0
@@ -38,35 +41,32 @@ spec:
       initContainers:
         - name: files
           image: temporal-demo:IMAGE_TAG
-          command: [cp, n8n/attach.cjs, n8n/trial-request.json, /attach/]
-          volumeMounts: [{name: attach, mountPath: /attach}]
-        - name: workflow  # put the sample workflow into n8n, and switch it on
+          command: [cp, n8n/trial-request.json, n8n/trial-request-alone.json, /flows/]
+          volumeMounts: [{name: flows, mountPath: /flows}]
+        - name: workflow  # put the two workflows into n8n, and switch them on
           image: docker.n8n.io/n8nio/n8n:3.6.5
-          command: [sh, -c, "n8n import:workflow --input=/attach/trial-request.json && n8n publish:workflow --id=trialRequest0001"]
+          command:
+            - sh
+            - -c
+            - >-
+              n8n import:workflow --input=/flows/trial-request.json &&
+              n8n import:workflow --input=/flows/trial-request-alone.json &&
+              n8n publish:workflow --id=trialRequest0001 && n8n publish:workflow --id=trialRequestAlone1
           envFrom: [{configMapRef: {name: n8n-settings}}]
           volumeMounts: &volumes
             - {name: databases, mountPath: /home/node/.n8n, subPath: n8n}
-            - {name: attach, mountPath: /attach}
+            - {name: flows, mountPath: /flows}
       containers:
         - name: main
           image: docker.n8n.io/n8nio/n8n:3.6.5
           ports: [{containerPort: 5678}]
           readinessProbe: {httpGet: {path: /healthz/readiness, port: 5678}, periodSeconds: 2}
           envFrom: [{configMapRef: {name: n8n-settings}}]
-          env:
-            - {name: NODE_OPTIONS, value: "--require /attach/attach.cjs"}
           volumeMounts: *volumes
           resources: {requests: {cpu: 100m, memory: 300Mi}, limits: {memory: 900Mi}}
-        - name: worker
-          image: temporal-demo:IMAGE_TAG
-          command: [python, -m, n8n.worker, --grace, "10", --name, $(POD)]
-          env:
-            - {name: POD, valueFrom: {fieldRef: {fieldPath: metadata.name}}}
-            - {name: TEMPORAL_ADDRESS, value: "temporal:7233"}
-          resources: {requests: {cpu: 50m, memory: 80Mi}, limits: {memory: 256Mi}}
       volumes:
         - {name: databases, persistentVolumeClaim: {claimName: databases}}
-        - {name: attach, emptyDir: {}}
+        - {name: flows, emptyDir: {}}
 ---
 apiVersion: v1
 kind: Service
@@ -75,3 +75,27 @@ spec:
   type: NodePort
   selector: {app: n8n}
   ports: [{port: 80, targetPort: 5678, nodePort: 30678}]
+---
+# The worker of the trial requests that n8n starts: any number of these, in any pod. A process outlives n8n and this
+# worker both; another worker goes on at the step where one stopped.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: n8n-worker
+  namespace: business
+  labels: {app: n8n-worker, kind: worker}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: n8n-worker}}
+  template:
+    metadata: {labels: {app: n8n-worker, kind: worker}}
+    spec:
+      terminationGracePeriodSeconds: 20
+      containers:
+        - name: main
+          image: temporal-demo:IMAGE_TAG
+          command: [python, -m, n8n.worker, --grace, "10", --name, $(POD)]
+          env:
+            - {name: POD, valueFrom: {fieldRef: {fieldPath: metadata.name}}}
+            - {name: TEMPORAL_ADDRESS, value: "temporal:7233"}
+          resources: {requests: {cpu: 50m, memory: 80Mi}, limits: {memory: 256Mi}}

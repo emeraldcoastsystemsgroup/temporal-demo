@@ -73,3 +73,35 @@ spec:
             - {name: tmp, mountPath: /tmp}
       volumes:
         - {name: tmp, emptyDir: {sizeLimit: 32Mi}}
+---
+# The worker of the trial requests that n8n starts on n8n-java, when the page that sent the request chose Java.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: n8n-worker-java
+  namespace: business
+  labels: {app: n8n-worker-java, kind: worker}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: n8n-worker-java}}
+  template:
+    metadata: {labels: {app: n8n-worker-java, kind: worker}}
+    spec:
+      terminationGracePeriodSeconds: 20
+      containers:
+        - name: main
+          image: temporal-demo-java:JAVA_TAG
+          args: [n8n.Worker, --grace, "10", --name, $(POD)]
+          env:
+            - {name: POD, valueFrom: {fieldRef: {fieldPath: metadata.name}}}
+            - {name: TEMPORAL_ADDRESS, value: "temporal:7233"}
+          resources: {requests: {cpu: 50m, memory: 200Mi}, limits: {memory: 384Mi}}
+          securityContext:
+            runAsNonRoot: true
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - {name: tmp, emptyDir: {sizeLimit: 32Mi}}

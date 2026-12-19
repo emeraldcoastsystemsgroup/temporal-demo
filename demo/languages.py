@@ -93,18 +93,17 @@ Temporal work, and the trainer on the graphics card, whose steps stay in Python.
 
 FIRST_ONLY = {
     "live": "shows its Python program on the page",
-    "n8n": "is started by n8n's own pod, on Python's task queue",
     "tickets": "is started by the webhook's pod, on Python's task queue",
 }
 """Parts that run in the first language only, each with the reason as the middle of a sentence.
 
 The live code page shows a workflow's own program as it runs. The text it shows is the Python file, so the run has to
-be the Python one. The runs of the other two are not started by the pages but inside the cluster, by programs that
-name Python's task queue themselves (``k3s/n8n.yaml``, ``python/tickets/door.py``), so a choice made on a page cannot
-reach them.
+be the Python one. The tickets' runs are not started by the pages but inside the cluster, by a program that names
+Python's task queue itself (``python/tickets/door.py``), so a choice made on a page cannot reach them. n8n's runs can:
+the page's request names the task queue, and n8n starts the workflow there (``python/n8n/trial-request.json``).
 """
 
-CLUSTER = {"business": ("general-worker", "payments-worker")}
+CLUSTER = {"business": ("general-worker", "payments-worker"), "n8n": ("n8n-worker",)}
 """The deployments in Kubernetes that poll for a part.
 
 A part with one of these runs in another language only when the cluster has each deployment under its name with that

@@ -14,7 +14,7 @@ services:
     hostname: temporal-k3s
     command: server --disable=traefik --disable=metrics-server --disable=servicelb --tls-san=127.0.0.1
     privileged: true  # k3s runs containers inside this one
-    mem_limit: 3g
+    mem_limit: 4g  # the Python and the Java workers side by side, with room to roll a new version out
     tmpfs: [/run, /var/run]
     volumes:
       - data:/var/lib/rancher/k3s

@@ -1,7 +1,8 @@
-"""The workflow that goes with one run in n8n: one activity for each node, in the order n8n comes to them.
+"""``TrialRequestWorkflow``: the process that n8n's webhook starts, as a Temporal workflow of its own.
 
-It does not know the n8n workflow. Each step says which node follows, so a branch or a loop in n8n is simply the
-order of the steps here.
+The steps are those of the n8n workflow it replaces, in the same order: open the customer record, reserve the device,
+wait three seconds, tell the account manager when the device is worth more than $1,000, and tell the customer. A worker
+that dies takes nothing with it: another one goes on at the step where it stopped.
 
 Author: Roger Murphy <roger.murphy@emeraldcoastsystemsgroup.com>
 Version: 1.0.0
@@ -9,64 +10,56 @@ Version: 1.0.0
 
 from __future__ import annotations
 
+from collections.abc import Awaitable, Callable
+from datetime import timedelta
+from typing import Any
+
 from temporalio import workflow
-from temporalio.exceptions import ActivityError, ApplicationError
 
 with workflow.unsafe.imports_passed_through():
     from blocks.policy import step_options
 
-    from .activities import UNKNOWN, run_again, run_node
-    from .shared import Again, Finished, Start
+    from .activities import open_customer_record, reserve_device, tell_account_manager, tell_the_customer
+    from .shared import MANAGER_ABOVE, WAIT_SECONDS, TrialRequest
 
-NODE_SECONDS = 60
-"""How long one node may take. After that the next attempt joins it, so a longer one is not started twice."""
+STEP_SECONDS = 10
+"""How long one call to a service is expected to take."""
 
 
-@workflow.defn
-class N8nWorkflow:
-    """One run in n8n, kept by Temporal."""
+@workflow.defn(name="TrialRequestWorkflow")
+class TrialRequestWorkflow:
+    """One trial request, from n8n's webhook to the customer's notice."""
 
     def __init__(self) -> None:
-        """Start before the first node."""
+        """Start before the first step."""
         self._stage = "starting"
 
     @workflow.query
     def stage(self) -> str:
-        """Return the node n8n is at."""
+        """Return the step the process is at."""
         return self._stage
 
     @workflow.run
-    async def run(self, start: Start) -> dict[str, str]:
-        """Follow the run to its end.
+    async def run(self, trial: TrialRequest) -> dict[str, str]:
+        """Carry out the request.
 
         Args:
-            start: The request that started the run, and its first node.
+            trial: The request, as n8n received it.
 
         Returns:
-            The last node's name, and how the run ended.
+            How the process ended, and its last step.
         """
-        finished: list[Finished] = []
-        node: str | None = start.node
-        while node:
-            self._stage = node
-            done = await self._step(start, node, finished)
-            finished.append(done)
-            node = done.next
-        last = finished[-1]
-        if last.error:
-            raise ApplicationError(f"{last.node}: {last.error['message']}", type="NodeRefused", non_retryable=True)
+        await self._step("Open the customer record", open_customer_record, trial)
+        await self._step("Reserve the device", reserve_device, trial)
+        self._stage = f"Wait {WAIT_SECONDS} seconds"
+        await workflow.sleep(timedelta(seconds=WAIT_SECONDS), summary=self._stage)
+        if trial.value > MANAGER_ABOVE:
+            await self._step("Tell the account manager", tell_account_manager, trial)
+        await self._step("Tell the customer", tell_the_customer, trial)
         self._stage = "completed"
-        return {"state": "completed", "last": last.node}
+        return {"state": "completed", "last": "Tell the customer"}
 
-    async def _step(self, start: Start, node: str, finished: list[Finished]) -> Finished:
-        """Run one node. If n8n has lost the run, send it there again first."""
-        while True:
-            try:
-                return await workflow.execute_activity(run_node, len(finished), **step_options(NODE_SECONDS, node))
-            except ActivityError as error:
-                if not isinstance(error.cause, ApplicationError) or error.cause.type != UNKNOWN:
-                    raise
-            summary = f"n8n was gone: send the run again, with {len(finished)} recorded steps"
-            await workflow.execute_activity(
-                run_again, Again(start.request, finished), **step_options(NODE_SECONDS, summary)
-            )
+    async def _step(self, label: str, step: Callable[[TrialRequest], Awaitable[Any]], trial: TrialRequest) -> Any:
+        """Run one step, under the label the n8n node had."""
+        self._stage = label
+        return await workflow.execute_activity(step, trial, **step_options(STEP_SECONDS, label))
