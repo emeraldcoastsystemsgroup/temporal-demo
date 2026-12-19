@@ -207,6 +207,12 @@ def write(found: dict[str, Found], kept: dict[str, str]) -> str:
         "# The most memory a Java worker that the pages start may take, as Java writes it. Empty: 384m, which is",
         "# plenty for a worker of this demo and keeps ten of them small beside the model servers",
         _line("JAVA_MEMORY", kept.get("JAVA_MEMORY", "")),
+        "",
+        "# " + "-" * 90 + " the codec server",
+        "# A token that every request to /codec must then carry as Authorization: Bearer <token>, the way",
+        "# Temporal's CLI sends it with --codec-auth. Empty: /codec answers this computer, and Temporal's Web UI",
+        "# on it, without one. See docs/DEMONSTRATIONS.md",
+        _line("CODEC_TOKEN", kept.get("CODEC_TOKEN", "")),
     ]
     written = {line.partition("=")[0] for line in lines if not line.startswith("#")}
     if others := sorted(kept.keys() - written):

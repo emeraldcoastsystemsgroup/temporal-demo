@@ -43,7 +43,7 @@ from temporalio.worker import Worker
 
 import payroll.activities
 import payroll.shared
-from blocks.codec import ENCODING, EncryptionCodec, encrypted_converter, load_key
+from blocks.codec import ENCODING, EncryptionCodec, encrypted_converter, load_codec, load_key
 from demo import codec_api
 from payroll.shared import PayRun
 from payroll.workflows import PayrollWorkflow
@@ -444,6 +444,32 @@ def test_java_does_not_open_a_tampered_or_foreign_payload_either(tmp_path: Path)
     assert java_codec("open", [renamed], key_file, "another-key") == ["cannot be opened"]
     with pytest.raises(InvalidTag):
         EncryptionCodec(key_file.read_bytes(), "another-key").open(renamed)
+
+
+@needs_java
+def test_after_a_rotation_both_languages_seal_with_the_new_key_and_open_what_the_old_one_sealed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    old, new = os.urandom(32), os.urandom(32)
+    keyring = {
+        "PAYROLL_KEY": base64.b64encode(new).decode(),
+        "PAYROLL_KEY_ID": "demo-key-2",
+        "PAYROLL_KEY_RETIRED": f"demo-key-1={base64.b64encode(old).decode()}",
+    }
+    for name, value in keyring.items():
+        monkeypatch.setenv(name, value)
+    python = load_codec("PAYROLL_KEY", tmp_path / "unused.key")
+    before = [EncryptionCodec(old).seal(plain(value)) for value in VALUES]  # sealed before the rotation
+    key_file = tmp_path / "unused.key"
+    assert java_codec("open", before, key_file, **keyring) == [plain(value) for value in VALUES]
+    by_java = java_seals([plain("after")], key_file, **keyring)
+    assert by_java[0].metadata["key-id"] == b"demo-key-2" and python.open(by_java[0]) == plain("after")
+    assert java_codec("open", [python.seal(plain("after"))], key_file, **keyring) == [plain("after")]
+    without = {**keyring, "PAYROLL_KEY_RETIRED": ""}
+    assert java_codec("open", before[:1], key_file, **without) == ["no key 'demo-key-1' here"]
+    with pytest.raises(subprocess.CalledProcessError) as refused:
+        java_codec("open", before[:1], key_file, **{**keyring, "PAYROLL_KEY_RETIRED": "demo-key-1"})
+    assert "PAYROLL_KEY_RETIRED: each retired key is written name=base64" in refused.value.stderr
 
 
 @needs_java

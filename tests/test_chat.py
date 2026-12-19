@@ -6,6 +6,7 @@ Version: 1.0.0
 
 from __future__ import annotations
 
+import os
 import uuid
 from collections.abc import AsyncIterator, Iterator
 from pathlib import Path
@@ -14,15 +15,19 @@ from types import SimpleNamespace
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from temporalio.api.history.v1 import HistoryEvent
 from temporalio.client import WorkflowExecution
+from temporalio.converter import DataConverter
 from temporalio.exceptions import ApplicationError
 from temporalio.testing import WorkflowEnvironment
 
 from agent import shared
 from agent.activities import MOST_STORED, fits
+from agent.history import read_post
 from agent.shared import INSIDE, OUTSIDE, Conversation, Outcome, Post, conversation_id
 from agent.start import title_memo
 from agent.workflows import ConversationWorkflow, PostWorkflow
+from blocks.codec import EncryptionCodec, encrypted_converter
 from demo import chat_api, chat_store
 
 QUEUE = "nobody-works-here"
@@ -136,3 +141,26 @@ def test_a_sandbox_the_system_forbids_is_explained(tmp_path: Path, monkeypatch: 
     assert not sandbox.available()
     monkeypatch.setattr(sandbox.shutil, "which", lambda name: None)
     assert sandbox.problem() == "The agent's sandbox needs bubblewrap: sudo apt install bubblewrap"
+
+
+async def test_an_encrypted_history_is_read_through_the_codec_by_both_readers() -> None:
+    converter = encrypted_converter(EncryptionCodec(os.urandom(32)))
+    post = Post("1216101500", 2, "the secret question")
+    [sealed] = await converter.encode([post])
+    started = HistoryEvent(event_id=1)
+    started.workflow_execution_started_event_attributes.workflow_type.name = "PostWorkflow"
+    started.workflow_execution_started_event_attributes.input.payloads.append(sealed)
+    started.event_time.FromSeconds(1_797_000_000)
+
+    async def events() -> AsyncIterator[HistoryEvent]:
+        """The history Temporal stores: one start, its input encrypted."""
+        yield started
+
+    client = SimpleNamespace(
+        data_converter=converter, get_workflow_handle=lambda _: SimpleNamespace(fetch_history_events=events)
+    )
+    assert b"secret" not in sealed.data
+    assert (await read_post(client, post.id, 2)).text == "the secret question"  # type: ignore[arg-type]
+    assert await chat_store._read(client, sealed, Post) == post  # type: ignore[arg-type]
+    with pytest.raises(Exception):  # noqa: B017 - the converter alone, without the codec, cannot read it
+        DataConverter.default.payload_converter.from_payload(sealed, Post)

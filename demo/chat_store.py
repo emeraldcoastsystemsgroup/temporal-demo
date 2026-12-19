@@ -82,7 +82,7 @@ async def _first_text(client: Client, first: WorkflowExecution) -> str:
     async for event in handle.fetch_history_events():
         if event.HasField("workflow_execution_update_accepted_event_attributes"):
             request = event.workflow_execution_update_accepted_event_attributes.accepted_request
-            return str(_read(client, request.input.args.payloads[0], str))
+            return str(await _read(client, request.input.args.payloads[0], str))
     return "Nothing was posted"
 
 
@@ -141,7 +141,7 @@ async def _post_of(client: Client, handle: WorkflowHandle[Any, Any]) -> Post:
     """Read the input a post's workflow was started with: the first event of its history."""
     async for event in handle.fetch_history_events():
         payload = event.workflow_execution_started_event_attributes.input.payloads[0]
-        post: Post = _read(client, payload, Post)
+        post: Post = await _read(client, payload, Post)
         return post
     raise LookupError(f"{handle.id} has no history")
 
@@ -203,7 +203,7 @@ async def count_posts(client: Client, view: str, chat: str) -> int:
         async for event in client.get_workflow_handle(conversation_id(chat)).fetch_history_events():
             scheduled = event.activity_task_scheduled_event_attributes
             if scheduled.activity_type.name not in ("", STOP):
-                step = _read(client, scheduled.input.payloads[0], Step)
+                step = await _read(client, scheduled.input.payloads[0], Step)
                 newest = max(newest, step.post.number)
     except RPCError as error:
         if error.status != RPCStatusCode.NOT_FOUND:
@@ -231,8 +231,8 @@ async def posts(client: Client, limit: int) -> list[tuple[str, str, int]]:
     return found[:limit]
 
 
-def _read(client: Client, payload: Payload, kind: type) -> Any:
-    """Decode a stored value.
+async def _read(client: Client, payload: Payload, kind: type) -> Any:
+    """Decode a stored value as the client's converter wrote it: through its codec first, if it has one.
 
     Args:
         client: The connection to Temporal.
@@ -242,4 +242,5 @@ def _read(client: Client, payload: Payload, kind: type) -> Any:
     Returns:
         The value.
     """
-    return client.data_converter.payload_converter.from_payload(payload, kind)
+    [value] = await client.data_converter.decode([payload], [kind])
+    return value

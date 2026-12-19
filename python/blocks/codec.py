@@ -7,6 +7,11 @@ ciphertext it has no key for. Whoever holds the key can still read a history: th
 
 Cipher: AES-256-GCM with a fresh 96-bit nonce per value, which also detects tampering.
 
+Keys are rotated with a keyring: one active key seals everything from now on, and retired keys stay for reading, so a
+workflow that is still running replays the values it stored before the rotation. ``load_codec`` reads the keyring
+from the environment, as a key management service would hand it over: ``PAYROLL_KEY`` the active key in base64,
+``PAYROLL_KEY_ID`` its name, ``PAYROLL_KEY_RETIRED`` the retired ones as ``name=base64,name=base64``.
+
 Author: Roger Murphy <roger.murphy@emeraldcoastsystemsgroup.com>
 Version: 1.0.0
 """
@@ -18,7 +23,7 @@ import contextlib
 import dataclasses
 import os
 import tempfile
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
@@ -30,23 +35,29 @@ ENCODING = b"binary/encrypted"
 
 NONCE_BYTES = 12
 
+DEFAULT_KEY_ID = "demo-key-1"
+"""The name the demo's key has when none is given."""
+
 
 class EncryptionCodec(PayloadCodec):
-    """Encrypts whole payloads, metadata included, with one named key.
+    """Encrypts whole payloads, metadata included, with one named key, and opens those of retired keys as well.
 
-    ``key_id`` travels with each payload in the clear: it is how a deployment rotates keys (encrypt with the new
-    one, keep the old ones for reading).
+    ``key_id`` travels with each payload in the clear, and is sealed into it: a value names the key that opens it,
+    and cannot be passed off under another name.
     """
 
-    def __init__(self, key: bytes, key_id: str = "demo-key-1") -> None:
-        """Keep the key and its name.
+    def __init__(self, key: bytes, key_id: str = DEFAULT_KEY_ID, retired: Mapping[str, bytes] | None = None) -> None:
+        """Keep the active key, its name, and the retired keys.
 
         Args:
-            key: The 256-bit key.
+            key: The 256-bit key that seals from now on.
             key_id: The key's name, written next to each encrypted value so that a reader knows which key to use.
+            retired: Keys that sealed values earlier, by name: they open those values and seal nothing.
         """
-        self._cipher = AESGCM(key)
         self._key_id = key_id.encode()
+        self._ciphers = {name.encode(): AESGCM(value) for name, value in (retired or {}).items()}
+        self._ciphers[self._key_id] = AESGCM(key)
+        self._cipher = self._ciphers[self._key_id]
 
     async def encode(self, payloads: Sequence[Payload]) -> list[Payload]:
         """Encrypt on the way out of the process.
@@ -93,14 +104,16 @@ class EncryptionCodec(PayloadCodec):
             The original payload.
 
         Raises:
-            ValueError: It was encrypted with a key this codec does not have.
+            ValueError: It was encrypted with a key this codec does not have, active or retired.
         """
         if payload.metadata.get("encoding") != ENCODING:
             return payload
-        if payload.metadata.get("key-id") != self._key_id:
-            raise ValueError(f"no key {payload.metadata.get('key-id', b'?').decode()!r} here")
+        named = payload.metadata.get("key-id", b"?")
+        cipher = self._ciphers.get(named)
+        if cipher is None:
+            raise ValueError(f"no key {named.decode()!r} here")
         nonce, sealed = payload.data[:NONCE_BYTES], payload.data[NONCE_BYTES:]
-        return Payload.FromString(self._cipher.decrypt(nonce, sealed, self._key_id))
+        return Payload.FromString(cipher.decrypt(nonce, sealed, named))
 
 
 def load_key(variable: str, path: Path) -> bytes:
@@ -125,6 +138,44 @@ def load_key(variable: str, path: Path) -> bytes:
             with contextlib.suppress(FileExistsError):  # another process got there first: use its key
                 os.link(fresh.name, path)
     return path.read_bytes()
+
+
+def retired_keys(variable: str) -> dict[str, bytes]:
+    """Read the retired keys from an environment variable: ``name=base64,name=base64``, or nothing.
+
+    Args:
+        variable: The environment variable.
+
+    Returns:
+        Each retired key by its name.
+
+    Raises:
+        ValueError: An entry is not written ``name=base64``.
+    """
+    keys = {}
+    for entry in os.environ.get(variable, "").split(","):
+        name, equals, text = entry.strip().partition("=")
+        if not entry.strip():
+            continue
+        if not (name and equals and text):
+            raise ValueError(f"{variable}: each retired key is written name=base64")
+        keys[name] = base64.b64decode(text)
+    return keys
+
+
+def load_codec(variable: str, path: Path) -> EncryptionCodec:
+    """Make a codec from the keyring an application is given: the active key, its name and the retired keys.
+
+    Args:
+        variable: The environment variable of the active key, in base64. ``<variable>_ID`` holds its name, and
+            ``<variable>_RETIRED`` the retired keys (``retired_keys``).
+        path: The file that holds the demo's key, when the variable is empty (``load_key``).
+
+    Returns:
+        The codec.
+    """
+    key_id = os.environ.get(f"{variable}_ID") or DEFAULT_KEY_ID
+    return EncryptionCodec(load_key(variable, path), key_id, retired_keys(f"{variable}_RETIRED"))
 
 
 def encrypted_converter(codec: PayloadCodec) -> DataConverter:

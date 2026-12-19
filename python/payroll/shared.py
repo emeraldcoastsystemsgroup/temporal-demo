@@ -11,7 +11,7 @@ from pathlib import Path
 
 from temporalio.client import Client
 
-from blocks.codec import EncryptionCodec, encrypted_converter, load_key
+from blocks.codec import EncryptionCodec, encrypted_converter, load_codec
 from tour.shared import connect
 
 TASK_QUEUE = "payroll"
@@ -37,8 +37,8 @@ class PayRun:
 
 
 def codec() -> EncryptionCodec:
-    """Make the codec with this application's key."""
-    return EncryptionCodec(load_key("PAYROLL_KEY", KEY_FILE))
+    """Make the codec with this application's keyring: ``PAYROLL_KEY``, ``PAYROLL_KEY_ID``, ``PAYROLL_KEY_RETIRED``."""
+    return load_codec("PAYROLL_KEY", KEY_FILE)
 
 
 async def connect_encrypted() -> Client:

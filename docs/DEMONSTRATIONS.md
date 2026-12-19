@@ -44,5 +44,19 @@ Open a `payroll-...` process at http://localhost:8233: its input and result are 
 glasses icon at the top right (Configure Codec Server), choose "Use my browser setting", enter
 `http://localhost:8400/codec` and press Apply. The Web UI then sends what it fetched to that address, on your
 computer, and shows the answer. The key is `python/payroll/state/payload.key`, or the `PAYROLL_KEY` variable (base64).
-The codec routes answer only Temporal's Web UI and programs on this computer (see How it fits together). A real codec
-server would also check who is asking.
+The codec routes answer only Temporal's Web UI and programs on this computer (see How it fits together).
+
+With `CODEC_TOKEN` set in `.env`, every request to `/codec` must also carry `Authorization: Bearer <the token>`. Temporal's
+CLI sends it: `bin/temporal workflow show -w <payroll id> --codec-endpoint http://localhost:8400/codec --codec-auth
+"Bearer <the token>"`. The Web UI passes on only its own sign-in token, so it can use the codec server then only when it
+signs people in with the same tokens. That is how it is done in production: the person's token from the company's
+sign-in, and their right to read that namespace, checked by the codec server.
+
+What the codec does not hide: workflow ids and types, task queues, times and search attributes stay readable to anyone
+who can read the namespace. Only the values are encrypted: inputs, results, signals and failures.
+
+Keys are rotated with a keyring, the same in Python and Java (`python/blocks/codec.py`, `java/blocks/Codec.java`).
+`PAYROLL_KEY` is the active key in base64 and seals everything from then on, `PAYROLL_KEY_ID` its name, and
+`PAYROLL_KEY_RETIRED` lists the retired keys as `name=base64,name=base64`. Each value names the key that sealed it, so a
+payroll run that started before the rotation still replays after it, as long as its key is among the retired ones.
+`tests/test_platform.py` replays such a run, with the retired key and without it.

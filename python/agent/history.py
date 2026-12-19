@@ -144,7 +144,7 @@ async def read_post(client: Client, workflow_id: str, number: int) -> PostRecord
         return kept
     reader = _Reader(client, PostRecord(workflow_id, number))
     async for event in client.get_workflow_handle(workflow_id).fetch_history_events():
-        reader.take(event)
+        await reader.take(event)
     if reader.post.ended:
         while len(_kept) >= MOST_KEPT:
             _kept.pop(next(iter(_kept)))
@@ -214,7 +214,7 @@ class _Reader:
         self._scheduled: dict[int, Activity] = {}
         self._waits: dict[int, Wait] = {}
 
-    def take(self, event: HistoryEvent) -> None:
+    async def take(self, event: HistoryEvent) -> None:
         """Take the next event.
 
         Args:
@@ -224,11 +224,11 @@ class _Reader:
         if event.HasField("workflow_execution_started_event_attributes"):
             first = event.workflow_execution_started_event_attributes
             if first.workflow_type.name == "PostWorkflow":
-                self._begin(self._read(first.input.payloads[0], Post), at)
+                self._begin(await self._read(first.input.payloads[0], Post), at)
         elif event.HasField("activity_task_scheduled_event_attributes"):
-            self._schedule(event, at)
+            await self._schedule(event, at)
         elif event.HasField("timer_started_event_attributes"):
-            if self._current == self.post.number and self._summary(event).startswith(PERSON):
+            if self._current == self.post.number and (await self._summary(event)).startswith(PERSON):
                 self._waits[event.event_id] = Wait(at)
                 self.post.waits.append(self._waits[event.event_id])
         elif event.HasField("timer_fired_event_attributes"):
@@ -236,7 +236,7 @@ class _Reader:
         elif event.HasField("timer_canceled_event_attributes"):
             self._decided(event.timer_canceled_event_attributes.started_event_id, at)
         else:
-            self._follow(event, at)
+            await self._follow(event, at)
 
     def _begin(self, post: Post, at: float) -> None:
         """Note which post the events are about from here on."""
@@ -244,16 +244,16 @@ class _Reader:
         if post.number == self.post.number:
             self.post.text, self.post.harness, self.post.began = post.text, post.harness, self.post.began or at
 
-    def _schedule(self, event: HistoryEvent, at: float) -> None:
+    async def _schedule(self, event: HistoryEvent, at: float) -> None:
         """Add an activity. From outside, the first one of a post is also the post's beginning."""
         scheduled = event.activity_task_scheduled_event_attributes
         if scheduled.activity_type.name == STOP:
-            self._stop(self._read(scheduled.input.payloads[0], Post), at)
+            self._stop(await self._read(scheduled.input.payloads[0], Post), at)
             return
-        step: Step = self._read(scheduled.input.payloads[0], Step)
+        step: Step = await self._read(scheduled.input.payloads[0], Step)
         self._begin(step.post, at)
         if step.post.number == self.post.number:
-            activity = Activity(self._summary(event), scheduled.activity_type.name, at)
+            activity = Activity(await self._summary(event), scheduled.activity_type.name, at)
             self._scheduled[event.event_id] = activity
             self.post.activities.append(activity)
 
@@ -266,7 +266,7 @@ class _Reader:
             for wait in self.post.waits:
                 wait.ended = wait.ended or at
 
-    def _follow(self, event: HistoryEvent, at: float) -> None:
+    async def _follow(self, event: HistoryEvent, at: float) -> None:
         """Follow an activity to its end, and the post to its."""
         if event.HasField("activity_task_started_event_attributes"):
             started = event.activity_task_started_event_attributes
@@ -276,7 +276,7 @@ class _Reader:
             completed = event.activity_task_completed_event_attributes
             if activity := self._scheduled.get(completed.scheduled_event_id):
                 activity.ended = at
-                activity.outcome = self._read(completed.result.payloads[0], Outcome)
+                activity.outcome = await self._read(completed.result.payloads[0], Outcome)
                 if activity.outcome and activity.outcome.status == "done":
                     self.post.ended = at
         elif event.HasField("activity_task_failed_event_attributes"):
@@ -289,12 +289,14 @@ class _Reader:
         if wait := self._waits.get(started_event_id):
             wait.ended = at
 
-    def _summary(self, event: HistoryEvent) -> str:
+    async def _summary(self, event: HistoryEvent) -> str:
         """Read the label that the workflow gave a step or a timer."""
-        return str(self._read(event.user_metadata.summary, str) or "") if event.user_metadata.summary.data else ""
+        if not event.user_metadata.summary.data:
+            return ""
+        return str(await self._read(event.user_metadata.summary, str) or "")
 
-    def _read(self, payload: Payload, kind: type) -> Any:
-        """Decode a stored value.
+    async def _read(self, payload: Payload, kind: type) -> Any:
+        """Decode a stored value as the client's converter wrote it: through its codec first, if it has one.
 
         Args:
             payload: The value, as Temporal stores it.
@@ -303,7 +305,8 @@ class _Reader:
         Returns:
             The value.
         """
-        return self._client.data_converter.payload_converter.from_payload(payload, kind)
+        [value] = await self._client.data_converter.decode([payload], [kind])
+        return value
 
 
 def _said(message: dict[str, Any]) -> Said:

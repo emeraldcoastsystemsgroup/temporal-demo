@@ -10,6 +10,11 @@
  * layout of an encrypted payload are those of `blocks/codec.py`, so a Python worker, a Java worker and the codec
  * server read what any of them wrote.
  *
+ * Keys are rotated with a keyring: one active key seals everything from now on, and retired keys stay for reading, so a
+ * workflow that is still running replays the values it stored before the rotation. {@code load} reads the keyring from
+ * the environment, with the names {@code blocks/codec.py} reads: {@code PAYROLL_KEY} the active key in base64,
+ * {@code PAYROLL_KEY_ID} its name, {@code PAYROLL_KEY_RETIRED} the retired ones as {@code name=base64,name=base64}.
+ *
  *     ./bin/java blocks.Codec seal PAYROLL_KEY payload.key < payloads      encrypt each line's payload
  *     ./bin/java blocks.Codec open PAYROLL_KEY payload.key < payloads      decrypt each line's payload
  *
@@ -43,16 +48,19 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.Collections;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import javax.crypto.Cipher;
 import javax.crypto.spec.GCMParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
 
 /**
- * Encrypts whole payloads, metadata included, with one named key.
+ * Encrypts whole payloads, metadata included, with one named key, and opens those of retired keys as well.
  *
- * <p>The key's name travels with each payload in the clear: it is how a deployment rotates keys (encrypt with the new
- * one, keep the old ones for reading).
+ * <p>The key's name travels with each payload in the clear, and is sealed into it: a value names the key that opens it,
+ * and cannot be passed off under another name.
  */
 public final class Codec implements PayloadCodec {
   /** Marks an encrypted payload, so a reader knows to decrypt it and a reader without the key can say so. */
@@ -71,6 +79,7 @@ public final class Codec implements PayloadCodec {
 
   private final SecretKeySpec key;
   private final ByteString keyId;
+  private final Map<ByteString, SecretKeySpec> keys = new HashMap<>();
 
   /**
    * Keep the key under the demo's name for it.
@@ -88,8 +97,23 @@ public final class Codec implements PayloadCodec {
    * @param keyId The key's name, written next to each encrypted value so that a reader knows which key to use.
    */
   public Codec(byte[] key, String keyId) {
+    this(key, keyId, Collections.<String, byte[]>emptyMap());
+  }
+
+  /**
+   * Keep the active key, its name, and the retired keys.
+   *
+   * @param key The 256-bit key that seals from now on.
+   * @param keyId The key's name, written next to each encrypted value so that a reader knows which key to use.
+   * @param retired Keys that sealed values earlier, by name: they open those values and seal nothing.
+   */
+  public Codec(byte[] key, String keyId, Map<String, byte[]> retired) {
+    for (Map.Entry<String, byte[]> old : retired.entrySet()) {
+      keys.put(ByteString.copyFromUtf8(old.getKey()), new SecretKeySpec(old.getValue(), "AES"));
+    }
     this.key = new SecretKeySpec(key, "AES");
     this.keyId = ByteString.copyFromUtf8(keyId);
+    keys.put(this.keyId, this.key);
   }
 
   /**
@@ -133,7 +157,7 @@ public final class Codec implements PayloadCodec {
     RANDOM.nextBytes(nonce);
     byte[] sealed;
     try {
-      sealed = cipher(Cipher.ENCRYPT_MODE, nonce).doFinal(payload.toByteArray());
+      sealed = cipher(Cipher.ENCRYPT_MODE, nonce, key, keyId).doFinal(payload.toByteArray());
     } catch (GeneralSecurityException failed) {
       throw new PayloadCodecException(failed);
     }
@@ -149,7 +173,7 @@ public final class Codec implements PayloadCodec {
    *
    * @param payload The value to decrypt.
    * @return The original payload.
-   * @throws IllegalArgumentException It was encrypted with a key this codec does not have.
+   * @throws IllegalArgumentException It was encrypted with a key this codec does not have, active or retired.
    * @throws PayloadCodecException It was changed after it was encrypted, or encrypted with another key of this name.
    */
   public Payload open(Payload payload) {
@@ -157,25 +181,69 @@ public final class Codec implements PayloadCodec {
       return payload;
     }
     ByteString named = payload.getMetadataMap().get("key-id");
-    if (!keyId.equals(named)) {
+    SecretKeySpec opens = named == null ? null : keys.get(named);
+    if (opens == null) {
       throw new IllegalArgumentException("no key '" + (named == null ? "?" : named.toStringUtf8()) + "' here");
     }
     byte[] data = payload.getData().toByteArray();
     try {
       byte[] nonce = Arrays.copyOfRange(data, 0, Math.min(NONCE_BYTES, data.length));
       byte[] sealed = Arrays.copyOfRange(data, nonce.length, data.length);
-      return Payload.parseFrom(cipher(Cipher.DECRYPT_MODE, nonce).doFinal(sealed));
+      return Payload.parseFrom(cipher(Cipher.DECRYPT_MODE, nonce, opens, named).doFinal(sealed));
     } catch (GeneralSecurityException | InvalidProtocolBufferException failed) {
       throw new PayloadCodecException(failed);
     }
   }
 
   /** Make the cipher for one value. The key's name is bound to the value: it cannot be swapped for another. */
-  private Cipher cipher(int mode, byte[] nonce) throws GeneralSecurityException {
+  private static Cipher cipher(int mode, byte[] nonce, SecretKeySpec with, ByteString name)
+      throws GeneralSecurityException {
     Cipher cipher = Cipher.getInstance(CIPHER);
-    cipher.init(mode, key, new GCMParameterSpec(TAG_BITS, nonce));
-    cipher.updateAAD(keyId.toByteArray());
+    cipher.init(mode, with, new GCMParameterSpec(TAG_BITS, nonce));
+    cipher.updateAAD(name.toByteArray());
     return cipher;
+  }
+
+  /**
+   * Make a codec from the keyring an application is given: the active key, its name and the retired keys.
+   *
+   * @param variable The environment variable of the active key, in base64. {@code <variable>_ID} holds its name, and
+   *     {@code <variable>_RETIRED} the retired keys ({@code retiredKeys}).
+   * @param path The file that holds the demo's key, when the variable is empty ({@code loadKey}).
+   * @return The codec.
+   */
+  public static Codec load(String variable, Path path) {
+    return new Codec(loadKey(variable, path), keyIdOf(variable), retiredKeys(variable + "_RETIRED"));
+  }
+
+  /** Read the active key's name from {@code <variable>_ID}, or the demo's name when it is empty. */
+  private static String keyIdOf(String variable) {
+    String named = System.getenv(variable + "_ID");
+    return named == null || named.isEmpty() ? DEFAULT_KEY_ID : named;
+  }
+
+  /**
+   * Read the retired keys from an environment variable: {@code name=base64,name=base64}, or nothing.
+   *
+   * @param variable The environment variable.
+   * @return Each retired key by its name.
+   * @throws IllegalArgumentException An entry is not written {@code name=base64}.
+   */
+  public static Map<String, byte[]> retiredKeys(String variable) {
+    Map<String, byte[]> found = new LinkedHashMap<>();
+    String text = System.getenv(variable);
+    for (String entry : (text == null ? "" : text).split(",")) {
+      String trimmed = entry.trim();
+      if (trimmed.isEmpty()) {
+        continue;
+      }
+      int equals = trimmed.indexOf('=');
+      if (equals <= 0 || equals == trimmed.length() - 1) {
+        throw new IllegalArgumentException(variable + ": each retired key is written name=base64");
+      }
+      found.put(trimmed.substring(0, equals), Base64.getMimeDecoder().decode(trimmed.substring(equals + 1)));
+    }
+    return found;
   }
 
   /**
@@ -230,8 +298,7 @@ public final class Codec implements PayloadCodec {
    * <p>A payload that cannot be opened is answered with a line that begins with {@code !} and says why.
    *
    * @param line {@code seal} or {@code open}, the variable that may hold the key, the key's file, and the key's name
-   * if it is not
-   *     the demo's.
+   *     if it is not the one in {@code <variable>_ID}. The retired keys are those of {@code <variable>_RETIRED}.
    * @throws IOException The payloads cannot be read.
    */
   public static void main(String[] line) throws IOException {
@@ -240,7 +307,8 @@ public final class Codec implements PayloadCodec {
       System.err.println("usage: blocks.Codec seal|open <variable> <key file> [<key id>]");
       System.exit(2);
     }
-    Codec codec = new Codec(loadKey(line[1], Paths.get(line[2])), line.length == 4 ? line[3] : DEFAULT_KEY_ID);
+    String name = line.length == 4 ? line[3] : keyIdOf(line[1]);
+    Codec codec = new Codec(loadKey(line[1], Paths.get(line[2])), name, retiredKeys(line[1] + "_RETIRED"));
     PrintStream out = new PrintStream(System.out, false, "UTF-8");
     BufferedReader given = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8));
     for (String text = given.readLine(); text != null; text = given.readLine()) {

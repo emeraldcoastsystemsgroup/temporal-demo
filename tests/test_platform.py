@@ -6,6 +6,7 @@ Version: 1.0.0
 
 from __future__ import annotations
 
+import base64
 import os
 import uuid
 from concurrent.futures import ThreadPoolExecutor
@@ -19,7 +20,7 @@ from temporalio.client import Client, WorkflowHistory
 from temporalio.converter import DataConverter
 from temporalio.exceptions import ApplicationError
 from temporalio.testing import WorkflowEnvironment
-from temporalio.worker import Worker
+from temporalio.worker import Replayer, Worker
 
 import payroll.activities
 import payroll.shared
@@ -28,7 +29,7 @@ import reports.activities
 from batch.activities import mailbox, render_statement, send_statement
 from batch.shared import BatchRequest, Statement
 from batch.workflows import BatchWorkflow, StatementWorkflow
-from blocks.codec import EncryptionCodec, encrypted_converter
+from blocks.codec import EncryptionCodec, encrypted_converter, load_codec
 from demo import codec_api
 from demo.timeline import decode_one, is_encrypted
 from payroll.shared import PayRun
@@ -104,6 +105,66 @@ def test_a_tampered_or_foreign_payload_is_not_opened() -> None:
         EncryptionCodec(os.urandom(32), "another-key").open(sealed)
 
 
+def test_a_rotated_key_seals_what_comes_and_the_retired_one_still_opens_what_was() -> None:
+    old, new = os.urandom(32), os.urandom(32)
+    before = EncryptionCodec(old, "key-1").seal(DataConverter.default.payload_converter.to_payload("before"))
+    rotated = EncryptionCodec(new, "key-2", {"key-1": old})
+    after = rotated.seal(DataConverter.default.payload_converter.to_payload("after"))
+    assert after.metadata["key-id"] == b"key-2", "only the active key seals"
+    assert [decode_one(rotated.open(payload)) for payload in (before, after)] == ["before", "after"]
+    with pytest.raises(ValueError, match="no key 'key-1' here"):
+        EncryptionCodec(new, "key-2").open(before)  # once the old key is gone, so is what it sealed
+    renamed = type(before)(metadata={**before.metadata, "key-id": b"key-2"}, data=before.data)
+    with pytest.raises(Exception):  # noqa: B017 - the name is sealed in: the value is not passed off as key-2's
+        rotated.open(renamed)
+
+
+def test_the_keyring_comes_from_the_environment(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    old, new = os.urandom(32), os.urandom(32)
+    before = EncryptionCodec(old, "key-1").seal(DataConverter.default.payload_converter.to_payload("before"))
+    monkeypatch.setenv("SOME_KEY", base64.b64encode(new).decode())
+    monkeypatch.setenv("SOME_KEY_ID", "key-2")
+    monkeypatch.setenv("SOME_KEY_RETIRED", f" key-0={base64.b64encode(os.urandom(32)).decode()}, "
+                       f"key-1={base64.b64encode(old).decode()},")  # fmt: skip
+    codec = load_codec("SOME_KEY", tmp_path / "unused.key")
+    assert decode_one(codec.open(before)) == "before" and not (tmp_path / "unused.key").exists()
+    assert codec.seal(before).metadata["key-id"] == b"key-2"
+    monkeypatch.setenv("SOME_KEY_RETIRED", "key-1")
+    with pytest.raises(ValueError, match="SOME_KEY_RETIRED: each retired key is written name=base64"):
+        load_codec("SOME_KEY", tmp_path / "unused.key")
+
+
+async def test_a_history_written_before_a_rotation_replays_after_it(env: WorkflowEnvironment) -> None:
+    old, new = os.urandom(32), os.urandom(32)
+    config = env.client.config()
+    config["data_converter"] = encrypted_converter(EncryptionCodec(old, "key-1"))
+    sealed_client = Client(**config)
+    run = PayRun(f"payroll-{uuid.uuid4().hex[:8]}", "Jordan Example", "EMP-000-1234", "000123456789", 5200.0, 0.01)
+    with ThreadPoolExecutor(2) as pool:
+        async with Worker(
+            sealed_client,
+            task_queue="payroll-rotation",
+            workflows=[PayrollWorkflow],
+            activities=payroll.activities.ALL,
+            activity_executor=pool,
+        ):
+            handle = await sealed_client.start_workflow(
+                PayrollWorkflow.run, run, id=run.run_id, task_queue="payroll-rotation"
+            )
+            await handle.result()
+    history = await handle.fetch_history()
+    rotated = encrypted_converter(EncryptionCodec(new, "key-2", {"key-1": old}))
+    replayed = await Replayer(workflows=[PayrollWorkflow], data_converter=rotated).replay_workflow(
+        history, raise_on_replay_failure=False
+    )
+    assert replayed.replay_failure is None, "a worker after the rotation can still replay the run"
+    without = encrypted_converter(EncryptionCodec(new, "key-2"))
+    failed = await Replayer(workflows=[PayrollWorkflow], data_converter=without).replay_workflow(
+        history, raise_on_replay_failure=False
+    )
+    assert failed.replay_failure is not None, "without the retired key it cannot"
+
+
 async def test_the_service_stores_nothing_readable(env: WorkflowEnvironment, monkeypatch: pytest.MonkeyPatch) -> None:
     codec = EncryptionCodec(os.urandom(32))
     config = env.client.config()
@@ -141,6 +202,22 @@ def test_the_codec_server_decrypts_for_the_web_ui(tmp_path: Path, monkeypatch: p
     assert http.post("/codec/decode", json=sealed).json() == plain
     assert http.post("/codec/decode", json={"payloads": 3}).status_code == 400
     assert (tmp_path / "payload.key").stat().st_mode & 0o077 == 0  # the key is readable by its owner only
+
+
+def test_with_a_token_set_the_codec_server_answers_only_who_carries_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(payroll.shared, "KEY_FILE", tmp_path / "payload.key")
+    monkeypatch.setenv("CODEC_TOKEN", "s3cret")
+    app = FastAPI()
+    app.include_router(codec_api.router)
+    http = TestClient(app)
+    plain = {"payloads": [{"metadata": {"encoding": "anNvbi9wbGFpbg=="}, "data": "ImhpIg=="}]}
+    assert http.post("/codec/encode", json=plain).status_code == 401
+    assert http.post("/codec/encode", json=plain, headers={"Authorization": "Bearer wrong"}).status_code == 401
+    signed = {"Authorization": "Bearer s3cret"}
+    sealed = http.post("/codec/encode", json=plain, headers=signed).json()
+    assert http.post("/codec/decode", json=sealed, headers=signed).json() == plain
 
 
 # ------------------------------------------------------------------------------------------------ schedules

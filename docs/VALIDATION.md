@@ -75,6 +75,7 @@ With a local model (Qwen3.6 35B, served by vLLM) for the chat:
 | The same, with eleven of the fifteen features in Java and a choice of language on the pages. One test compared the Java wrapper's line with an order of names Python does not print; corrected, and its file run again: 21 passed | 1,435 | 5 | 1 |
 | The same, with all fifteen features in Java. Two tests failed: the list of files written by others named the Windows startup script in other words than the script uses, and one ticket test in nine wrote its next comment before the workflow had gone on, so that run's history had one timer more. Both corrected; the ticket test now waits until the workflow has gone on, and its file ran three times: 27 passed each time, and the convention tests 676 passed | 1,762 | 5 | 2 |
 | The same, with the language at the start of every address (`/python/...`, `/java/...`) in place of a header, and a worker asked to stop no longer counted as ready. Two tests of the smoke tool still read the header; corrected, and their file run again: 6 passed | 1,764 | 5 | 2 |
+| The same, with a keyring for the encryption in both languages, histories read through the codec, and a token for the codec server | 1,773 | 5 | 0 |
 
 On the clean machine the skipped tests are those of the Codex, Cline and Antigravity harnesses: separate programs that
 setup does not install. The five skipped on 18 December are the tests of the trainer of a language model, which the

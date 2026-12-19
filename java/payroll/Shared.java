@@ -79,12 +79,13 @@ public final class Shared {
   }
 
   /**
-   * Make the codec with this application's key.
+   * Make the codec with this application's keyring: {@code PAYROLL_KEY}, {@code PAYROLL_KEY_ID}, {@code
+   * PAYROLL_KEY_RETIRED}.
    *
    * @return The codec.
    */
   public static Codec codec() {
-    return new Codec(Codec.loadKey(KEY_VARIABLE, KEY_FILE));
+    return Codec.load(KEY_VARIABLE, KEY_FILE);
   }
 
   /**
