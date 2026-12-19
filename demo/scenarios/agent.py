@@ -76,7 +76,8 @@ async def agent_crash(stage: Stage, run: Run, params: dict[str, Any]) -> None:
         params: The options of the button that was pressed.
     """
     chat, workflow_id = await _ask(stage, run, STOCK_QUESTION)
-    victim = await stage.crash_worker_running(workflow_id, "Tool:", "agent")
+    # The tool starts after the model's first answer, which a model on another computer may take a while to give.
+    victim = await stage.crash_worker_running(workflow_id, "Tool:", "agent", timeout=180)
     run.say(f"Killed worker {victim.name} (process {victim.pid}) while the agent was at work.", "error")
     entry = await _answered(stage, chat)
     steps = await chat_store.steps(stage.client, chat, 1)

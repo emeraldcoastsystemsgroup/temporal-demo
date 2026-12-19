@@ -258,7 +258,7 @@ class Stage:
             await asyncio.sleep(POLL_SECONDS)
 
     async def await_running(self, workflow_id: str, step: str, timeout: float = 30) -> str:
-        """Wait until a step whose label contains ``step`` is running on a worker; return that worker's name.
+        """Wait until a step whose label contains ``step``, in any case, runs on a worker; return the worker's name.
 
         Args:
             workflow_id: The workflow's id.
@@ -269,26 +269,28 @@ class Stage:
             The name of the worker that runs it.
         """
         deadline = time.monotonic() + timeout
+        wanted = step.lower()
         while time.monotonic() < deadline:
             view = await observe.workflow_view(self.client, workflow_id, with_queries=False)
             for node in view.nodes:
-                if node.state == "running" and node.worker and step in node.label.lower():
+                if node.state == "running" and node.worker and wanted in node.label.lower():
                     return node.worker
             await asyncio.sleep(0.2)
         raise TimeoutError(f"{step} did not start within {timeout:g} s: is a worker running?")
 
-    async def crash_worker_running(self, workflow_id: str, step: str, kind: str) -> WorkerProcess:
+    async def crash_worker_running(self, workflow_id: str, step: str, kind: str, timeout: float = 30) -> WorkerProcess:
         """Kill the worker that is in the middle of a step, and make sure another is there to take over.
 
         Args:
             workflow_id: The workflow's id.
             step: Part of the step's label.
             kind: The kind of worker that runs it.
+            timeout: How long to wait for the step to start, in seconds.
 
         Returns:
             The worker that was killed: one of the language that runs this kind's steps for the run.
         """
-        name = await self.await_running(workflow_id, step)
+        name = await self.await_running(workflow_id, step, timeout)
         # The steps of a kind are run by the workers of one language, and only one of those can be the victim.
         written = languages.steps(kind).key
         alike = [worker for worker in self.pool.live() if worker.kind == kind and worker.language == written]
