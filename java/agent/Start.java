@@ -55,7 +55,8 @@ public final class Start {
   private static final List<String> VIEWS = Arrays.asList(Shared.INSIDE, Shared.OUTSIDE);
 
   /** The options that take a value, so the word after one of them is not taken for the post. */
-  private static final List<String> VALUED = Arrays.asList("--view", "--chat", "--number", "--model", "--harness", "--queue");
+  private static final List<String> VALUED = Arrays.asList("--view", "--chat", "--number", "--model", "--harness",
+      "--queue");
 
   private Start() {}
 
@@ -131,7 +132,8 @@ public final class Start {
     UpdateOptions<Integer> update =
         UpdateOptions.<Integer>newBuilder().setWaitForStage(WorkflowUpdateStage.COMPLETED).build();
     return WorkflowClient.executeUpdateWithStart(
-        conversation::post, text, model, harness, update, new WithStartWorkflowOperation<>(conversation::run, new Conversation(chat)));
+        conversation::post, text, model, harness, update, new WithStartWorkflowOperation<>(conversation::run,
+            new Conversation(chat)));
   }
 
   /**

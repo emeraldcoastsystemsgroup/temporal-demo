@@ -28,7 +28,7 @@ LANGUAGES = [
 
 
 class Dashboard:
-    """Pages that start nothing: they keep each request, and a run is done when it is first asked about."""
+    """Pages that start nothing: they keep each request, under its address's language, and end a run when asked."""
 
     def __init__(self, languages: list[dict[str, Any]]) -> None:
         """Keep the list of languages the pages will give.
@@ -48,8 +48,9 @@ class Dashboard:
         Returns:
             A page, the languages, or a run.
         """
-        path = request.url.path
-        self.asked.append((request.method, path, request.headers.get("x-language")))
+        _, language, rest = request.url.path.split("/", 2)  # /java/api/languages: the language, then the address
+        path = f"/{rest}"
+        self.asked.append((request.method, path, language))
         if path == "/api/languages":
             return httpx.Response(200, json=self.languages)
         if path.startswith("/api/scenarios/"):

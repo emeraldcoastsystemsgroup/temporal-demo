@@ -180,6 +180,8 @@ class WorkerPool:
     def __init__(self) -> None:
         """Start with no workers of its own and an empty console."""
         self._managed: dict[int, WorkerProcess] = {}
+        self._stopping: set[int] = set()
+        """The processes asked to stop that may not have ended yet: they no longer count as ready."""
         self._lock = threading.Lock()
         self.console: collections.deque[dict[str, object]] = collections.deque(maxlen=CONSOLE_LINES)
 
@@ -208,7 +210,10 @@ class WorkerPool:
         return found
 
     def alike(self, kind: str, language: str | None = None) -> list[WorkerProcess]:
-        """List the live workers of one kind in one language.
+        """List the live workers of one kind in one language, leaving out those asked to stop.
+
+        A worker that was asked to stop runs on for a moment while it drains. Counted, it would keep the next run
+        from starting the worker it needs, and that run would wait for a worker that ends a moment later.
 
         Args:
             kind: The kind of worker.
@@ -219,7 +224,13 @@ class WorkerPool:
             The workers.
         """
         key = self._language(kind, language).key
-        return [worker for worker in self.live() if worker.kind == kind and worker.language == key]
+        live = self.live()
+        with self._lock:
+            self._stopping &= {worker.pid for worker in live}
+            stopping = set(self._stopping)
+        return [
+            worker for worker in live if worker.kind == kind and worker.language == key and worker.pid not in stopping
+        ]
 
     def _language(self, kind: str, language: str | None) -> languages.Language:
         """Find the language a call is about: the one it names, else the one that carries out the kind here."""
@@ -326,6 +337,8 @@ class WorkerPool:
         """
         worker = self.find(pid)
         os.kill(pid, signal.SIGTERM)
+        with self._lock:
+            self._stopping.add(pid)
         self._note(worker, "asked to stop (SIGTERM): finishing running steps")
         return worker
 

@@ -156,10 +156,12 @@ public final class Library {
   private static Map<String, Map<String, Object>> read(Path found) {
     Map<String, Map<String, Object>> known = new LinkedHashMap<>();
     try {
-      Object described = Text.parse(new String(Files.readAllBytes(found.resolve("package.json")), StandardCharsets.UTF_8));
+      Object described = Text.parse(new String(Files.readAllBytes(found.resolve("package.json")),
+          StandardCharsets.UTF_8));
       Path path = Shared.STATE_DIR.resolve("library-" + Text.map(described).get("version") + ".json");
       if (!Files.exists(path)) {
-        Path draft = path.resolveSibling(path.getFileName().toString().replaceAll("\\.json$", "") + "." + ProcessId.OWN);
+        Path draft = path.resolveSibling(path.getFileName().toString().replaceAll("\\.json$", "") + "."
+            + ProcessId.OWN);
         Files.createDirectories(path.getParent());
         if (!printed(found, draft)) {
           return known;

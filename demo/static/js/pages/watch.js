@@ -8,6 +8,7 @@ import "../components/page-nav.js";
 import "../components/process-view.js";
 import "../components/process-list.js";
 import "../components/status-bar.js";
+import { page } from "../lib/api.js";
 
 const view = document.querySelector("process-view");
 const list = document.querySelector("process-list");
@@ -20,7 +21,7 @@ const list = document.querySelector("process-list");
 function show(id) {
   view.workflowId = id;
   list.selected = id;
-  history.replaceState(null, "", `/watch?id=${encodeURIComponent(id)}`);
+  history.replaceState(null, "", page(`/watch?id=${encodeURIComponent(id)}`));
 }
 
 const initial = new URLSearchParams(location.search).get("id");

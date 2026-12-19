@@ -126,7 +126,11 @@ public final class Tune {
                 .setArguments(new CheckRequest())
                 .setOptions(run)
                 .build())
-        .setSpec(ScheduleSpec.newBuilder().setCalendars(Collections.singletonList(first)).setTimeZoneName(TIME_ZONE).build())
+        .setSpec(
+            ScheduleSpec.newBuilder()
+                .setCalendars(Collections.singletonList(first))
+                .setTimeZoneName(TIME_ZONE)
+                .build())
         .setPolicy(
             SchedulePolicy.newBuilder()
                 .setOverlap(ScheduleOverlapPolicy.SCHEDULE_OVERLAP_POLICY_SKIP)
@@ -222,7 +226,8 @@ public final class Tune {
     }
     Args args =
         new Args("Choose the agent's default model by its record.\n\npositional arguments:\n  {on,off,now}")
-            .option("--queue", Shared.TASK_QUEUE, "for now: the task queue; " + Shared.PYTHON_TASK_QUEUE + " is Python's")
+            .option("--queue", Shared.TASK_QUEUE, "for now: the task queue; " + Shared.PYTHON_TASK_QUEUE
+                + " is Python's")
             .parse(options.toArray(new String[0]));
     if (steps.isEmpty()) {
       refuse("the following arguments are required: step");

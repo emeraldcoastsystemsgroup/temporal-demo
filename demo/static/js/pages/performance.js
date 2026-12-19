@@ -14,7 +14,7 @@ import "../components/chat-list.js";
 import "../components/model-compare.js";
 import "../components/model-default.js";
 import "../components/time-chart.js";
-import { api, every } from "../lib/api.js";
+import { api, every, page } from "../lib/api.js";
 import { button, el, render } from "../lib/dom.js";
 
 /** Where the Agent chat page keeps which conversation was open. */
@@ -53,7 +53,7 @@ async function refresh() {
   if (wanted !== shown) return; // another one was chosen while this one was loading
   number = data.number;
   busy = Boolean(data.run && !data.run.ended) || Boolean(data.comparison?.running);
-  history.replaceState(null, "", `/performance?view=${wanted.view}&id=${wanted.chat}&number=${number}`);
+  history.replaceState(null, "", page(`/performance?view=${wanted.view}&id=${wanted.chat}&number=${number}`));
   drawPosts(data.posts);
   document.getElementById("asked").textContent = data.text;
   document.getElementById("answered-by").textContent = data.run ? `answered by ${data.harness}` : "";

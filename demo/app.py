@@ -2,7 +2,13 @@
 
     python -m demo                 then open http://127.0.0.1:8400
 
-Pages:
+Every address begins with a language: ``/python/business`` and ``/java/business`` are the same page, and
+``/python/api/overview`` and ``/java/api/overview`` the same call. The workers of that language carry out what a
+request starts, and the task queues it reads about are theirs (``languages.py``). A page's address without a language
+is sent on to Python's; an API call without one is Python's, for programs that call it, and ``/codec/...`` is called
+without one by Temporal's Web UI.
+
+Pages, each under ``/<language>``:
     /?program=<order|release|incident>   the live code: a workflow's own program, and the time it takes, as it runs
     /demonstrations                 the demonstrations, the process view and the workers
     /business                       business processes across microservices in Kubernetes, and their failures
@@ -14,10 +20,7 @@ Pages:
                                     another model does with the same inputs
     /watch?id=<workflow id>         the process view alone, for any workflow; with no id, a list to pick from
 
-Every request may name a language in the header ``X-Language``: the workers of that language carry out what the request
-starts, and the task queues it reads about are theirs (``languages.py``). Without the header it is Python.
-
-API:
+API, each under ``/<language>`` as well:
     GET  /api/languages                    the languages: which can run here, and the kinds of worker each has
     GET  /api/overview                     cluster health, workers, task queues, scale results
     GET  /api/scenarios                    the demonstrations: question, answer, buttons
@@ -55,8 +58,10 @@ from typing import Annotated, Any
 
 from fastapi import Body, FastAPI, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
+from fastapi.routing import APIRoute
 from fastapi.staticfiles import StaticFiles
+from starlette.types import ASGIApp, Receive, Scope, Send
 from temporalio.client import Client, WorkflowUpdateFailedError
 from temporalio.service import RPCError
 
@@ -202,6 +207,63 @@ def refusal(host: str | None, port: int | None, method: str, origin: str | None,
     return None
 
 
+LANGUAGE = "demo.language"
+"""Where ``LanguageInPath`` leaves the language of a request, in its ASGI scope."""
+
+
+class LanguageInPath:
+    """Read the language from the first part of the address, and pass on the rest: ``/java/business`` is ``/business``.
+
+    It runs right after ``only_from_this_computer``, so everything after it sees the address without the language, and
+    a request from elsewhere is refused before it is sent anywhere. A page's address with no language is sent on to
+    the first language's, so that the address always says which one runs; so is the language alone, ``/java``, to
+    ``/java/``. A key that names no language is not taken off, and the address is not found.
+    """
+
+    def __init__(self, app: ASGIApp) -> None:
+        """Wrap the application.
+
+        Args:
+            app: What handles the request after this.
+        """
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        """Take the language off the address, or send the visitor to an address that has one.
+
+        Args:
+            scope: The request.
+            receive: Reads its body.
+            send: Writes the answer.
+        """
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        path: str = scope["path"]
+        key, slash, rest = path[1:].partition("/")
+        query = scope.get("query_string", b"").decode("latin-1")
+        if key in languages.LANGUAGES:
+            if not slash:
+                await RedirectResponse(f"/{key}/" + (f"?{query}" if query else ""), 308)(scope, receive, send)
+                return
+            raw: bytes = scope.get("raw_path") or path.encode()
+            scope = {**scope, "path": f"/{rest}", "raw_path": raw[len(key) + 1 :], LANGUAGE: key}
+        elif scope["method"] in ("GET", "HEAD") and path in pages():
+            target = f"/{languages.DEFAULT}{path}" + (f"?{query}" if query else "")
+            await RedirectResponse(target, 308)(scope, receive, send)
+            return
+        await self.app(scope, receive, send)
+
+
+def pages() -> set[str]:
+    """List the addresses of the pages: the routes that answer GET and are no part of the API's description."""
+    return {
+        route.path
+        for route in app.routes
+        if isinstance(route, APIRoute) and not route.include_in_schema and "GET" in (route.methods or ())
+    }
+
+
 @app.middleware("http")
 async def in_the_chosen_language(request: Request, call_next: Callable[[Request], Awaitable[Response]]) -> Response:
     """Keep the language the page named for this request and for the tasks it starts; see ``languages.choose``.
@@ -215,29 +277,13 @@ async def in_the_chosen_language(request: Request, call_next: Callable[[Request]
     Returns:
         The answer.
     """
-    choice = languages.choose(request.headers.get(languages.HEADER))
+    choice = languages.choose(request.scope.get(LANGUAGE))
     try:
         if languages.chosen().key != languages.DEFAULT:
             await languages.look()
         return await call_next(request)
     finally:
         languages.restore(choice)
-
-
-@app.middleware("http")
-async def only_from_this_computer(request: Request, call_next: Callable[[Request], Awaitable[Response]]) -> Response:
-    """Refuse a request that another web site sent through a person's browser; see ``refusal``.
-
-    Args:
-        request: The web request.
-        call_next: Passes the request on.
-
-    Returns:
-        The answer, or a 403 that says why.
-    """
-    port = request.scope.get("server", (None, None))[1]
-    why = refusal(request.headers.get("host"), port, request.method, request.headers.get("origin"), request.url.path)
-    return JSONResponse({"detail": why}, 403) if why else await call_next(request)
 
 
 @app.middleware("http")
@@ -255,6 +301,25 @@ async def revalidate_page_files(request: Request, call_next: Callable[[Request],
     if not request.url.path.startswith("/api/"):
         response.headers["Cache-Control"] = "no-cache"
     return response
+
+
+app.add_middleware(LanguageInPath)  # the others after it see the address without the language
+
+
+@app.middleware("http")
+async def only_from_this_computer(request: Request, call_next: Callable[[Request], Awaitable[Response]]) -> Response:
+    """Refuse a request that another web site sent through a person's browser; see ``refusal``. It runs first of all.
+
+    Args:
+        request: The web request.
+        call_next: Passes the request on.
+
+    Returns:
+        The answer, or a 403 that says why.
+    """
+    port = request.scope.get("server", (None, None))[1]
+    why = refusal(request.headers.get("host"), port, request.method, request.headers.get("origin"), request.url.path)
+    return JSONResponse({"detail": why}, 403) if why else await call_next(request)
 
 
 def _scenarios() -> Scenarios:

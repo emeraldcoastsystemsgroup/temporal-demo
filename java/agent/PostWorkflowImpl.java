@@ -56,7 +56,8 @@ public final class PostWorkflowImpl extends AsksPeople implements PostWorkflow {
         return reply;
       }
     }
-    throw ApplicationFailure.newFailure("stopped after " + Shared.MAX_TURNS + " turns without an answer", "TooManyTurns");
+    throw ApplicationFailure.newFailure("stopped after " + Shared.MAX_TURNS + " turns without an answer",
+        "TooManyTurns");
   }
 
   /** Run one agentic turn as an activity. */

@@ -150,7 +150,9 @@ public final class Http {
     }
   }
 
-  /** Nobody answered: the other side is not there, went away, or took too long. Python's {@code httpx.TransportError}. */
+  /**
+   * Nobody answered: the other side is not there, went away, or took too long. Python's {@code httpx.TransportError}.
+   */
   public static final class TransportError extends RuntimeException {
     private static final long serialVersionUID = 1L;
 
@@ -187,11 +189,13 @@ public final class Http {
    * @param waiting What to do twice a second while the answer is awaited. What it throws ends the wait.
    * @return The answer, whatever its status.
    */
-  public static Response throughSocket(Path socket, String method, String path, String body, String login, Runnable waiting) {
+  public static Response throughSocket(Path socket, String method, String path, String body, String login,
+      Runnable waiting) {
     CompletableFuture<Response> answer = new CompletableFuture<>();
     byte[] sent = body == null ? new byte[0] : body.getBytes(StandardCharsets.UTF_8);
     FullHttpRequest request =
-        new DefaultFullHttpRequest(HttpVersion.HTTP_1_1, HttpMethod.valueOf(method), path, Unpooled.wrappedBuffer(sent));
+        new DefaultFullHttpRequest(
+            HttpVersion.HTTP_1_1, HttpMethod.valueOf(method), path, Unpooled.wrappedBuffer(sent));
     request.headers().set(HttpHeaderNames.HOST, "harness");
     request.headers().set(HttpHeaderNames.ACCEPT, "*/*");
     request.headers().set(HttpHeaderNames.CONNECTION, "close");
@@ -271,7 +275,8 @@ public final class Http {
         Throwable why = Epoll.unavailabilityCause();
         throw new TransportError("ConnectError", "Java cannot open a socket file on this computer: " + why);
       }
-      sockets = new MultiThreadIoEventLoopGroup(2, new DefaultThreadFactory("harness socket", true), EpollIoHandler.newFactory());
+      sockets = new MultiThreadIoEventLoopGroup(2, new DefaultThreadFactory("harness socket", true),
+          EpollIoHandler.newFactory());
     }
     return sockets;
   }
@@ -303,7 +308,8 @@ public final class Http {
    * @return The answer's status. Its body is empty when the lines were handed over.
    */
   public static Response stream(
-      String url, Map<String, String> headers, String body, double connectSeconds, Consumer<String> line, Runnable waiting) {
+      String url, Map<String, String> headers, String body, double connectSeconds, Consumer<String> line,
+          Runnable waiting) {
     return call(url, headers, body, (int) Math.round(connectSeconds * 1000), 0, line, waiting);
   }
 
@@ -383,7 +389,9 @@ public final class Http {
         waiting.run();
       } catch (ExecutionException failed) {
         Throwable why = failed.getCause();
-        throw why instanceof RuntimeException ? (RuntimeException) why : new TransportError("ReadError", String.valueOf(why));
+        throw why instanceof RuntimeException
+            ? (RuntimeException) why
+            : new TransportError("ReadError", String.valueOf(why));
       } catch (InterruptedException stopped) {
         Thread.currentThread().interrupt();
         throw new TransportError("ReadError", "the wait was cut off");

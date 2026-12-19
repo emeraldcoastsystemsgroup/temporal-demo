@@ -50,9 +50,12 @@ both take the same lock before they write it (`python/blocks/store.py`, `java/bl
 
 ### On the pages
 
-Every page has a list of languages in its header. The choice is kept in the browser and goes with each request as the
-header `X-Language`. A run started from a page then starts its workflows on that language's task queues, and the
-pages start, crash and stop workers of that language. A part of the demo that has no Java yet says so in the run's
+Every address begins with a language, and the endpoints under each are the same one for one: `/python/business` and
+`/java/business` are one page, `/python/api/overview` and `/java/api/overview` one call. A run started from a page
+starts its workflows on that language's task queues, and the pages start, crash and stop workers of that language.
+The list of languages in each page's header opens the same page under another one, so two tabs can show the two
+languages side by side. A page's address without a language goes to Python's; an API call without one is Python's,
+and Temporal's Web UI calls `/codec` without one. `LanguageInPath` in `demo/app.py` reads it, before any route. A part of the demo that has no Java yet says so in the run's
 log, in one line, and runs in Python. `demo/languages.py` holds the list: adding a language is one more entry there.
 
 ```bash

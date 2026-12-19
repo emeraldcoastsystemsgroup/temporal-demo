@@ -7,6 +7,7 @@
  * @version 1.0.0
  */
 import "./language-choice.js";
+import { page } from "../lib/api.js";
 import { el, render } from "../lib/dom.js";
 
 const PAGES = [
@@ -31,8 +32,8 @@ class PageNav extends HTMLElement {
   /** Draw the tabs, with the current page marked. */
   connectedCallback() {
     const pages = PAGES.map(([label, address]) => {
-      const link = el("a", address === location.pathname ? "current" : "", label);
-      link.href = address;
+      const link = el("a", page(address) === location.pathname ? "current" : "", label);
+      link.href = page(address);
       return link;
     });
     const tools = TOOLS.map(([label, address, hint]) => {

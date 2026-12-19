@@ -251,7 +251,7 @@ def test_another_site_cannot_press_the_page_s_buttons_or_rebind_its_name(monkeyp
     assert page.post("/api/scenarios/crash", headers=web_ui).status_code == 403
     assert page.post("/codec/decode", headers=web_ui, json={"payloads": 3}).status_code == 400, "the codec is its"
     assert page.get("/", headers={"host": "rebound.example:8400"}).status_code == 403
-    assert page.get("/", headers={"host": "localhost:8400"}).status_code == 200
+    assert page.get("/python/", headers={"host": "localhost:8400"}).status_code == 200
     assert page.get("/", headers={"host": "127.0.0.1:9999"}).status_code == 403
 
 

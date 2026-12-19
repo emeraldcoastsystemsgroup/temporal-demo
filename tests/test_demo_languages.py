@@ -41,7 +41,7 @@ from temporalio.testing import WorkflowEnvironment
 
 from blocks.kubernetes import NotRunningError
 from demo import languages, observe, workers
-from demo.app import app
+from demo.app import app, pages
 from demo.scenarios import Run, Scenario, Scenarios, Stage
 from demo.workers import WorkerPool
 from tests.languages import java_missing, own_server
@@ -49,6 +49,7 @@ from tour.shared import Order, next_order_id
 
 JAVA = languages.LANGUAGES["java"]
 NOT_WRITTEN = "This part is not written in Java yet; it runs in Python."
+NOT_IN_CLUSTER = "is written in Java, but the cluster has no Java workers for it yet"
 PAGE = "http://127.0.0.1:8400"
 
 
@@ -301,11 +302,11 @@ async def test_a_part_with_pods_runs_in_java_only_when_the_cluster_has_its_java_
     java_built: Callable[..., None],
 ) -> None:
     java_built("business.Worker")
-    assert languages.unable(JAVA, "business") == "is not written in Java yet", "nobody has asked a cluster"
+    assert languages.unable(JAVA, "business") == NOT_IN_CLUSTER, "nobody has asked a cluster"
     for cluster in (Cluster(running=False), Cluster("general-worker", "payments-worker", "general-worker-java")):
         languages.attach(cluster)
         await languages.look()
-        assert languages.fallback(languages.unable(JAVA, "business")) == NOT_WRITTEN
+        assert languages.unable(JAVA, "business") == NOT_IN_CLUSTER
     both = Cluster("general-worker-java", "payments-worker-java")
     languages.attach(both)
     await languages.look()
@@ -594,6 +595,18 @@ def test_the_pool_starts_a_kind_in_the_chosen_language(pool: WorkerPool, java_bu
     assert pool.start("orders", language="python").language == "python", "a language that is named wins"
 
 
+def test_a_worker_asked_to_stop_counts_no_longer_while_it_drains(
+    pool: WorkerPool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    first = pool.start("invoices-v1")
+    monkeypatch.setattr(os, "kill", lambda pid, how: None)  # it drains, and runs on for a moment
+    pool.stop(first.pid)
+    assert first.alive and [worker.pid for worker in pool.live()] == [first.pid], "the page still shows it"
+    assert pool.alike("invoices-v1") == []
+    assert pool.ensure("invoices-v1") == 1, "the next run starts the worker it needs"
+    assert [worker.name for worker in pool.alike("invoices-v1")] == ["v1-2"]
+
+
 def test_the_pool_counts_scales_and_stops_one_language_s_workers(
     pool: WorkerPool, java_built: Callable[..., None]
 ) -> None:
@@ -723,21 +736,49 @@ async def finished(page: httpx.AsyncClient, run: dict[str, Any], within: float =
         async with asyncio.timeout(within):
             while run["state"] == "running":
                 await asyncio.sleep(0.05)
-                run = (await page.get(f"/api/runs/{run['id']}", headers={languages.HEADER: "python"})).json()
+                run = (await page.get(f"/api/runs/{run['id']}")).json()
     except TimeoutError:
         raise AssertionError(f"the run did not end within {within:g} s: {run['lines'][-6:]}") from None
     return run
 
 
-async def test_the_header_s_language_holds_for_the_whole_run_whatever_other_requests_choose(
+async def test_every_page_s_address_begins_with_its_language(page: httpx.AsyncClient) -> None:
+    assert pages() == {
+        "/",
+        "/demonstrations",
+        "/business",
+        "/distributed",
+        "/integrations",
+        "/training",
+        "/chat",
+        "/performance",
+        "/watch",
+    }
+    for path in pages():
+        moved = await page.get(f"{path}?id=1")
+        assert (moved.status_code, moved.headers["location"]) == (308, f"/python{path}?id=1"), path
+        python, java = await page.get(f"/python{path}"), await page.get(f"/java{path}")
+        assert python.status_code == java.status_code == 200 and python.content == java.content, path
+    alone = await page.get("/java")
+    assert (alone.status_code, alone.headers["location"]) == (308, "/java/")
+    assert (await page.get("/cobol/business")).status_code == 404, "a language there is not"
+    assert (await page.get("/java/static/js/lib/api.js")).status_code == 200, "the same files under each language"
+    languages_seen = {
+        prefix: [one["chosen"] for one in (await page.get(f"{prefix}/api/languages")).json()]
+        for prefix in ("", "/python", "/java")
+    }
+    assert languages_seen == {"": [True, False], "/python": [True, False], "/java": [False, True]}
+
+
+async def test_the_address_s_language_holds_for_the_whole_run_whatever_other_requests_choose(
     page: httpx.AsyncClient, java_built: Callable[..., None]
 ) -> None:
     java_built("tour.Worker")
-    in_java = (await page.post("/api/scenarios/shows", headers={languages.HEADER: "java"})).json()
-    in_python = (await page.post("/api/scenarios/shows", headers={languages.HEADER: "python"})).json()
-    unknown = (await page.post("/api/scenarios/shows", headers={languages.HEADER: "cobol"})).json()
+    in_java = (await page.post("/java/api/scenarios/shows")).json()
+    in_python = (await page.post("/python/api/scenarios/shows")).json()
     plain = (await page.post("/api/scenarios/shows")).json()
-    assert [run["language"] for run in (in_java, in_python, unknown, plain)] == ["java", "python", "python", "python"]
+    assert [run["language"] for run in (in_java, in_python, plain)] == ["java", "python", "python"]
+    assert (await page.post("/cobol/api/scenarios/shows")).status_code == 404, "a language there is not"
     in_java, in_python = await finished(page, in_java), await finished(page, in_python)
     assert in_java["result"] == {"chosen": "java", "queues": ["orders-java", "purchases"]}
     assert in_python["result"] == {"chosen": "python", "queues": ["orders", "purchases"]}
@@ -749,7 +790,7 @@ async def test_a_run_says_in_one_line_that_a_part_is_not_in_java_and_runs_it_in_
     page: httpx.AsyncClient, java_built: Callable[..., None]
 ) -> None:
     java_built("tour.Worker")
-    run = await finished(page, (await page.post("/api/scenarios/shows", headers={languages.HEADER: "java"})).json())
+    run = await finished(page, (await page.post("/java/api/scenarios/shows")).json())
     said = [line["text"] for line in run["lines"]]
     assert said == ["Started 1 orders worker in Java.", NOT_WRITTEN, "Started 1 purchases worker."]
     assert [line["kind"] for line in run["lines"]] == ["info", "warn", "info"]
@@ -761,7 +802,7 @@ async def test_the_pages_list_the_languages_with_what_each_has_and_why_not(
     page: httpx.AsyncClient, java_built: Callable[..., None], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     java_built("tour.Worker", "training.Worker", "purchase.Worker", built=("tour.Worker", "training.Worker"))
-    listed = (await page.get("/api/languages", headers={languages.HEADER: "java"})).json()
+    listed = (await page.get("/java/api/languages")).json()
     python, java = listed
     assert (python["key"], python["title"], python["suffix"], python["available"]) == ("python", "Python", "", True)
     assert {"orders", "purchases", "finance", "training"} <= set(python["kinds"]) and python["without"] == []
@@ -799,10 +840,10 @@ async def test_the_overview_names_the_queues_of_the_chosen_language_and_each_wor
     monkeypatch.setattr(observe, "cluster_health", healthy)
     monkeypatch.setattr(observe, "task_queue", empty)
     app.state.pool = pool  # in place of the one the pages of this file start with, which goes with them
-    started = (await page.post("/api/workers", json={"kind": "orders"}, headers={languages.HEADER: "java"})).json()
+    started = (await page.post("/java/api/workers", json={"kind": "orders"})).json()
     assert (started["language"], started["language_title"]) == ("java", "Java")
     assert (await page.post("/api/workers", json={"kind": "orders", "language": "cobol"})).status_code == 400
-    seen = (await page.get("/api/overview", headers={languages.HEADER: "java"})).json()
+    seen = (await page.get("/java/api/overview")).json()
     queues = {(queue["name"], queue["base"], queue["language"]) for queue in seen["queues"]}
     assert {("orders-java", "orders", "java"), ("purchases", "purchases", "python")} <= queues
     assert {("training-java", "training", "java"), ("training", "training", "python")} <= queues
@@ -839,9 +880,8 @@ async def pages_on(
     scenarios = Scenarios(languages.following(env.client), pool)
     monkeypatch.setattr(app.state, "scenarios", scenarios, raising=False)
     monkeypatch.setattr(app.state, "pool", pool, raising=False)
-    java = {languages.HEADER: "java"}
     try:
-        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url=PAGE, headers=java) as page:
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url=f"{PAGE}/java") as page:
             yield page, pool
     finally:
         await scenarios.close()

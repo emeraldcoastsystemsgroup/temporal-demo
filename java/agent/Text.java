@@ -27,7 +27,10 @@ import java.util.Map;
 
 /** Python's ways with text and with JSON. */
 public final class Text {
-  /** Reads JSON as Python's {@code json.loads} does: nothing may follow the value, and {@code NaN} and {@code Infinity} are numbers. */
+  /**
+   * Reads JSON as Python's {@code json.loads} does: nothing may follow the value, and {@code NaN} and {@code Infinity}
+   * are numbers.
+   */
   private static final ObjectMapper READER =
       JsonMapper.builder()
           .enable(JsonReadFeature.ALLOW_NON_NUMERIC_NUMBERS)
@@ -329,7 +332,8 @@ public final class Text {
     } else if (value instanceof Double || value instanceof Float || value instanceof BigDecimal) {
       double number = ((Number) value).doubleValue();
       made.append(
-          Double.isNaN(number) ? "NaN" : Double.isInfinite(number) ? (number > 0 ? "Infinity" : "-Infinity") : Numbers.repr(number));
+          Double.isNaN(number) ? "NaN" : Double.isInfinite(number) ? (number > 0 ? "Infinity" : "-Infinity")
+              : Numbers.repr(number));
     } else if (value instanceof Number) {
       made.append(value);
     } else if (value instanceof List) {

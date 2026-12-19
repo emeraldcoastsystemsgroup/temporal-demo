@@ -91,7 +91,8 @@ public final class Shared {
 
   /** Reads and writes the values below as they travel: a field named {@code tokensIn} is {@code tokens_in} in JSON. */
   public static final ObjectMapper JSON =
-      JacksonJsonPayloadConverter.newDefaultObjectMapper().setPropertyNamingStrategy(PropertyNamingStrategies.SNAKE_CASE);
+      JacksonJsonPayloadConverter.newDefaultObjectMapper().setPropertyNamingStrategy(
+          PropertyNamingStrategies.SNAKE_CASE);
 
   private Shared() {}
 

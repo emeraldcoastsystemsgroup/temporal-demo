@@ -308,7 +308,8 @@ public final class Advice {
     }
     lines.add("The service's log:");
     lines.addAll(evidence.log);
-    lines.add("Fixes that did not help: " + (evidence.tried.isEmpty() ? "none yet" : String.join(", ", evidence.tried)));
+    String tried = evidence.tried.isEmpty() ? "none yet" : String.join(", ", evidence.tried);
+    lines.add("Fixes that did not help: " + tried);
     return String.join("\n", lines);
   }
 

@@ -11,7 +11,7 @@ import "../components/code-view.js";
 import "../components/live-controls.js";
 import "../components/run-times.js";
 import "../components/time-chart.js";
-import { api, every } from "../lib/api.js";
+import { api, every, page } from "../lib/api.js";
 import { el, render } from "../lib/dom.js";
 
 const PROGRAMS = ["order", "release", "incident"];
@@ -32,7 +32,7 @@ let code = null;
 function drawFiles() {
   const tabs = PROGRAMS.map((name) => {
     const tab = el("a", name === program ? "file current" : "file", `${name}.py`);
-    tab.href = name === PROGRAMS[0] ? "/" : `/?program=${name}`;
+    tab.href = page(name === PROGRAMS[0] ? "/" : `/?program=${name}`);
     return tab;
   });
   render(document.getElementById("programs"), ...tabs);

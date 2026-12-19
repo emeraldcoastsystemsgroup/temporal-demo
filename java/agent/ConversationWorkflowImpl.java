@@ -112,7 +112,9 @@ public final class ConversationWorkflowImpl extends AsksPeople implements Conver
     } catch (ActivityFailure | CanceledFailure error) {
       if (!Cancel.isCancel(error)) { // this post failed; the conversation goes on
         Throwable cause = error.getCause() == null ? error : error.getCause();
-        log("error", cause instanceof TemporalFailure ? ((TemporalFailure) cause).getOriginalMessage() : cause.getMessage(), post);
+        String message =
+            cause instanceof TemporalFailure ? ((TemporalFailure) cause).getOriginalMessage() : cause.getMessage();
+        log("error", message, post);
         return;
       }
       // What was cancelled can ask for nothing more in Java, so the harness is told apart from the cancel.

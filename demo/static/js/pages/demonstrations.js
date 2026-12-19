@@ -11,6 +11,7 @@ import "../components/process-list.js";
 import "../components/worker-panel.js";
 import "../components/status-bar.js";
 import "../components/scale-results.js";
+import { page } from "../lib/api.js";
 
 const runLog = document.querySelector("run-log");
 const view = document.querySelector("process-view");
@@ -25,7 +26,7 @@ const watchLink = document.getElementById("watch-link");
 function show(id) {
   view.workflowId = id;
   list.selected = id;
-  watchLink.href = `/watch?id=${encodeURIComponent(id)}`;
+  watchLink.href = page(`/watch?id=${encodeURIComponent(id)}`);
   watchLink.classList.remove("hidden");
 }
 

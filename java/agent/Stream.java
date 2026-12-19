@@ -100,7 +100,9 @@ public final class Stream {
     /** Add one piece, and say whether the model said anything in it. */
     private boolean add(Map<String, Object> delta) {
       text += words(delta.get("content"));
-      thinking += words(Text.truthy(delta.get("reasoning_content")) ? delta.get("reasoning_content") : delta.get("reasoning"));
+      Object reasoning =
+          Text.truthy(delta.get("reasoning_content")) ? delta.get("reasoning_content") : delta.get("reasoning");
+      thinking += words(reasoning);
       for (Object each : Text.list(delta.get("tool_calls"))) {
         Map<String, Object> part = Text.map(each);
         Map<String, Object> asked = Text.map(part.get("function"));

@@ -30,7 +30,9 @@ public final class Analysis {
   /** Nor when it needs more than this share of the current one's time. */
   public static final double FASTER = 0.8;
 
-  /** Some servers send a tool call in one piece. An answer written in fewer seconds than this says nothing about speed. */
+  /**
+   * Some servers send a tool call in one piece. An answer written in fewer seconds than this says nothing about speed.
+   */
   public static final double STREAMED = 0.05;
 
   private Analysis() {}
@@ -227,7 +229,8 @@ public final class Analysis {
   public static Choice choose(Summary current, Summary other, Map<String, String> names) {
     String self = names.getOrDefault(current.model, current.model);
     String that = names.getOrDefault(other.model, other.model);
-    String time = that + " needs " + seconds(other.seconds) + " s a turn, " + self + " " + seconds(current.seconds) + " s";
+    String time = that + " needs " + seconds(other.seconds) + " s a turn, " + self + " " + seconds(current.seconds)
+        + " s";
     String repeats = self + " itself " + current.same + " of " + current.tries;
     String steps = that + " took the same step " + other.same + " of " + other.tries + " times, " + repeats;
     if (Math.min(current.tries, other.tries) < ENOUGH) {
@@ -239,7 +242,8 @@ public final class Analysis {
     }
     if (other.seconds > current.seconds * FASTER) {
       String saved = Numbers.fixed((1 - FASTER) * 100, 0, false) + "%";
-      return new Choice(false, "Keep " + self + ": " + steps + ", but the time saved is under " + saved + " (" + time + ").");
+      return new Choice(
+          false, "Keep " + self + ": " + steps + ", but the time saved is under " + saved + " (" + time + ").");
     }
     return new Choice(true, "Use " + that + ": " + steps + ", and " + time + ".");
   }

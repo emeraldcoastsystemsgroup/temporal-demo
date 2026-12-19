@@ -161,7 +161,8 @@ public final class Check {
   /** Add up the tries of two models, and decide between them. */
   private static Map<String, Object> sums(Map<String, Object> input) {
     List<Try> tries = Shared.JSON.convertValue(input.get("tries"), new TypeReference<List<Try>>() {});
-    Map<String, String> names = Shared.JSON.convertValue(input.get("names"), new TypeReference<Map<String, String>>() {});
+    Map<String, String> names =
+        Shared.JSON.convertValue(input.get("names"), new TypeReference<Map<String, String>>() {});
     Summary current = Analysis.summarise(String.valueOf(input.get("current")), tries);
     Summary other = Analysis.summarise(String.valueOf(input.get("other")), tries);
     Map<String, Object> result = new LinkedHashMap<>();
@@ -303,7 +304,8 @@ public final class Check {
    * @throws IOException The history cannot be read.
    */
   private static String replay(Map<String, Object> input) throws IOException {
-    String text = new String(Files.readAllBytes(Paths.get(String.valueOf(input.get("history")))), StandardCharsets.UTF_8);
+    String text = new String(Files.readAllBytes(Paths.get(String.valueOf(input.get("history")))),
+        StandardCharsets.UTF_8);
     // The file is the service's own JSON of a history. The SDK's reader of it needs a library this project does not
     // have, so the protocol's own reader reads it.
     io.temporal.api.history.v1.History.Builder events = io.temporal.api.history.v1.History.newBuilder();

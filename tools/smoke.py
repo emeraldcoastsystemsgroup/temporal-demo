@@ -3,8 +3,8 @@
     python -m tools.smoke                       the core demonstrations, on Python's workers
     python -m tools.smoke --language java       the same, on the workers of another language
 
-The language goes along in the header ``X-Language``, as a page sends it. A part of the demo that is not written in
-that language runs in Python, and each result says which language carried out which part.
+The language is the first part of every address, as on the pages: ``/java/api/scenarios/happy``. A part of the demo
+that is not written in that language runs in Python, and each result says which language carried out which part.
 
 Author: Roger Murphy <roger.murphy@emeraldcoastsystemsgroup.com>
 Version: 1.0.0
@@ -38,9 +38,6 @@ CORE = [
 ]
 PARAMETERS: dict[str, dict[str, Any]] = {"approval": {"timeout": 5}, "batch": {"count": 30}}
 PAGES = ["/", "/demonstrations", "/business", "/chat", "/performance", "/watch"]
-
-LANGUAGE_HEADER = "X-Language"
-"""The header in which a page, and this tool, names the language whose workers carry out a run."""
 
 
 async def request(client: httpx.AsyncClient, method: str, path: str, **options: Any) -> Any:
@@ -154,8 +151,8 @@ async def validate(options: argparse.Namespace) -> int:
         Zero when every check passed, otherwise one.
     """
     results: list[dict[str, Any]] = []
-    chosen = {LANGUAGE_HEADER: options.language}
-    async with httpx.AsyncClient(base_url=options.url, timeout=30, headers=chosen) as client:
+    in_language = f"{options.url.rstrip('/')}/{options.language}"
+    async with httpx.AsyncClient(base_url=in_language, timeout=30) as client:
         for path in PAGES:
             (await client.get(path)).raise_for_status()
         try:

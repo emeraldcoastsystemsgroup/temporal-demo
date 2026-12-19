@@ -53,7 +53,8 @@ public final class RerunImpl implements Rerun {
   @Override
   public List<TurnFacts> latestTurns(String modelId, int most) {
     List<TurnFacts> found = new ArrayList<>();
-    try (java.util.stream.Stream<WorkflowExecutionMetadata> posts = client().listExecutions(POSTS).limit(MOST_SEARCHED)) {
+    try (java.util.stream.Stream<WorkflowExecutionMetadata> posts =
+        client().listExecutions(POSTS).limit(MOST_SEARCHED)) {
       for (Iterator<WorkflowExecutionMetadata> each = posts.iterator(); found.size() < most && each.hasNext(); ) {
         String workflowId = each.next().getExecution().getWorkflowId();
         int number = Integer.parseInt(workflowId.substring(workflowId.lastIndexOf('-') + 1));
@@ -191,7 +192,8 @@ public final class RerunImpl implements Rerun {
    */
   public static Verdict compareByReading(String asked, Said then, String now, Runnable waiting) {
     String prompt = then.tools.isEmpty() ? JUDGE_ANSWERS : JUDGE_TOOLS;
-    String data = "The person asked:\n" + asked + "\n\nTHEN:\n" + Text.first(then.full(), MOST_KEPT) + "\n\nNOW:\n" + now;
+    String data = "The person asked:\n" + asked + "\n\nTHEN:\n" + Text.first(then.full(), MOST_KEPT) + "\n\nNOW:\n"
+        + now;
     Map<String, Object> answer = Models.ask(Models.helper(), prompt, data, judgeShape(), waiting);
     return new Verdict(AGREE.equals(answer.get("pair")), Text.str(answer.get("why")));
   }

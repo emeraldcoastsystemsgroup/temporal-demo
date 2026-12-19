@@ -2,52 +2,54 @@
  * Calls to the demo's JSON API, and a shared poller so several components can read one endpoint
  * without each asking the server separately.
  *
- * Every request names the language a visitor chose, in the header `X-Language`: the workers of that language carry
- * out what the request starts. A component that needs `fetch` itself uses `request`, which adds the header.
+ * Every address begins with the language a visitor chose: `/java/business` is the business page with Java's workers.
+ * Each call to the server keeps it, `/java/api/overview`, so the workers of that language carry out what a request
+ * starts. A component that needs `fetch` itself uses `request`, and a link to another page uses `page`.
  *
  * @author Roger Murphy <roger.murphy@emeraldcoastsystemsgroup.com>
  * @version 1.0.0
  */
 
-const LANGUAGE_HEADER = "X-Language";
-const LANGUAGE_KEPT = "language";
 const FIRST_LANGUAGE = "python";
 
 /**
- * Say which language the visitor chose. The choice is kept in this browser.
+ * Say which language this page runs in: the first part of its address.
  *
  * @returns {string} The language's key, such as `python` or `java`.
  */
 export function language() {
-  try {
-    return localStorage.getItem(LANGUAGE_KEPT) || FIRST_LANGUAGE;
-  } catch {
-    return FIRST_LANGUAGE; // a browser that keeps nothing
-  }
+  return location.pathname.split("/")[1] || FIRST_LANGUAGE;
 }
 
 /**
- * Keep the visitor's choice of language for every page.
+ * Write the address of a page or a call in this page's language.
+ *
+ * @param {string} path The address without a language, such as `/watch?id=1` or `/api/overview`.
+ * @returns {string} The same, after the language: `/java/watch?id=1`.
+ */
+export function page(path) {
+  return `/${language()}${path}`;
+}
+
+/**
+ * Open this page in another language: the same address, after that language's key.
  *
  * @param {string} key The language's key.
  */
 export function chooseLanguage(key) {
-  try {
-    localStorage.setItem(LANGUAGE_KEPT, key);
-  } catch {
-    /* a browser that keeps nothing stays with the first language */
-  }
+  const rest = location.pathname.slice(language().length + 1) || "/";
+  location.assign(`/${key}${rest}${location.search}${location.hash}`);
 }
 
 /**
- * Ask the server for something, as `fetch` does, and name the chosen language.
+ * Ask the server for something, as `fetch` does, in this page's language.
  *
- * @param {string} path The address.
+ * @param {string} path The address on this server, such as `/api/overview`.
  * @param {RequestInit} options What `fetch` takes.
  * @returns {Promise<Response>} The answer.
  */
 export function request(path, options = {}) {
-  return fetch(path, { ...options, headers: { ...options.headers, [LANGUAGE_HEADER]: language() } });
+  return fetch(path.startsWith("/") ? page(path) : path, options);
 }
 
 let languageList = null;

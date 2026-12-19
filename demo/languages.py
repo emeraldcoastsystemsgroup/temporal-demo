@@ -84,9 +84,6 @@ from blocks.settings import setting
 
 ROOT = Path(__file__).resolve().parent.parent
 
-HEADER = "X-Language"
-"""The header in which a page says which language its visitor chose."""
-
 DEFAULT = "python"
 """The first language: the one everything is written in, and the one a request without a choice gets."""
 
@@ -192,7 +189,7 @@ class Language:
     """One language the demo's Temporal work is written in."""
 
     key: str
-    """Its name in the header, in ``localStorage`` and in the folder of its code."""
+    """Its name at the start of an address, and the folder of its code."""
     title: str
     suffix: str
     """What it adds to the name of a task queue, and of anything else two languages would collide on."""
@@ -562,7 +559,7 @@ def unable(language: Language, part: str) -> str:
         if why := language.lacks(kind):
             return why
     if not all(_deployments.get(name + language.suffix) for name in CLUSTER.get(part, ())):
-        return f"is not written in {language.title} yet"
+        return f"is written in {language.title}, but the cluster has no {language.title} workers for it yet"
     return ""
 
 
@@ -597,10 +594,10 @@ _choice: contextvars.ContextVar[Choice | None] = contextvars.ContextVar("languag
 
 
 def known(key: str | None) -> str:
-    """Read a language's key as a page sent it.
+    """Read a language's key as an address or a caller gave it.
 
     Args:
-        key: What the header held, if there was one.
+        key: The first part of the address, or a key a caller named, if there was one.
 
     Returns:
         The key of a language there is: the first language's for a missing or an unknown one.

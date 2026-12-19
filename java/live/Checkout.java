@@ -100,7 +100,8 @@ final class Checkout implements AutoCloseable {
    */
   Http.Answer ask(String method, String path, String body) {
     Map<String, String> headers =
-        body == null ? Collections.<String, String>emptyMap() : Collections.singletonMap("Content-Type", "application/json");
+        body == null ? Collections.<String, String>emptyMap() : Collections.singletonMap("Content-Type",
+            "application/json");
     byte[] sent = body == null ? null : body.getBytes(StandardCharsets.UTF_8);
     try {
       return Http.send(method, address + path, headers, sent, null, PATIENCE_MILLIS);
@@ -156,7 +157,8 @@ final class Checkout implements AutoCloseable {
         Files.deleteIfExists(answer);
       }
     } catch (IOException failed) {
-      throw ApplicationFailure.newFailure("the checkout's code could not be asked: " + failed.getMessage(), NOT_STARTED);
+      throw ApplicationFailure.newFailure("the checkout's code could not be asked: " + failed.getMessage(),
+          NOT_STARTED);
     } catch (InterruptedException stopped) {
       Thread.currentThread().interrupt();
       throw new IllegalStateException("stopped while the checkout's code was asked", stopped);
@@ -166,7 +168,8 @@ final class Checkout implements AutoCloseable {
   /** Say whether the service answers yet. */
   private boolean answers() {
     try {
-      return Http.send("GET", address + "/healthz", Collections.<String, String>emptyMap(), null, null, 1_000).status() == 200;
+      Map<String, String> none = Collections.emptyMap();
+      return Http.send("GET", address + "/healthz", none, null, null, 1_000).status() == 200;
     } catch (IOException notYet) {
       return false;
     }

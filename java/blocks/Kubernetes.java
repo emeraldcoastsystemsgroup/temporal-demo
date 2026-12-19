@@ -59,7 +59,9 @@ public final class Kubernetes {
   /** The name of the failure when Kubernetes is not there. It is the name of Python's exception. */
   public static final String NOT_RUNNING = "NotRunningError";
 
-  /** The name of the failure when the cluster, or a service in it, refuses a request: the name of Python's exception. */
+  /**
+   * The name of the failure when the cluster, or a service in it, refuses a request: the name of Python's exception.
+   */
   public static final String REFUSED = "HTTPStatusError";
 
   /** How long the cluster gets to answer one request, in milliseconds. */
@@ -165,7 +167,8 @@ public final class Kubernetes {
     try {
       return JSON.readValue(answer.content(), Object.class);
     } catch (IOException unreadable) {
-      throw ApplicationFailure.newFailure(service + " did not answer in JSON: " + unreadable.getMessage(), "ValueError");
+      throw ApplicationFailure.newFailure(service + " did not answer in JSON: " + unreadable.getMessage(),
+          "ValueError");
     }
   }
 
@@ -237,7 +240,8 @@ public final class Kubernetes {
     try {
       return JSON.readValue(answer.content(), RECORD);
     } catch (IOException unreadable) {
-      throw ApplicationFailure.newFailure("Kubernetes did not answer in JSON: " + unreadable.getMessage(), "ValueError");
+      throw ApplicationFailure.newFailure("Kubernetes did not answer in JSON: " + unreadable.getMessage(),
+          "ValueError");
     }
   }
 

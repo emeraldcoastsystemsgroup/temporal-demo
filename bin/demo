@@ -11,7 +11,7 @@ here="$(cd "$(dirname "$0")/.." && pwd)"
 page=http://127.0.0.1:8400
 
 # Whether the demonstration pages answer.
-answers() { curl -sf -o /dev/null -m 3 "$page/"; }
+answers() { curl -sf -o /dev/null -m 3 "$page/python/"; }
 
 # Whether something on this computer listens on a port.
 taken() { (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; }
@@ -83,16 +83,16 @@ if ! answers; then
 fi
 cat <<TEXT
 
-Everything is running. These open in your browser:
-  Live code             $page/
-  Demonstrations        $page/demonstrations
-  Business processes    $page/business
-  Distributed systems   $page/distributed
-  Integrations          $page/integrations
-  Training              $page/training
-  Agent chat            $page/chat
-  Performance           $page/performance
-  Process monitor       $page/watch
+Everything is running. These open in your browser; /java/ in place of /python/ is the same page in Java:
+  Live code             $page/python/
+  Demonstrations        $page/python/demonstrations
+  Business processes    $page/python/business
+  Distributed systems   $page/python/distributed
+  Integrations          $page/python/integrations
+  Training              $page/python/training
+  Agent chat            $page/python/chat
+  Performance           $page/python/performance
+  Process monitor       $page/python/watch
   Temporal's own UI     http://localhost:8233
   n8n                   http://localhost:5678   (demo@example.com, password temporal-demo)
   Tickets               http://localhost:3300   (demo or sam, password temporal-demo)

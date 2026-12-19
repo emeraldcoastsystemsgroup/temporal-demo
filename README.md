@@ -142,17 +142,20 @@ inputs can be sent to another model and compared. [More](docs/PERFORMANCE.md)
 One component draws any workflow's steps, loops, branches, waits and decisions, with a button for each choice a person
 has. [How to reuse it](docs/DEVELOPMENT.md#reusable-pieces)
 
+Each page's address begins with the language whose workers carry out what it starts: `/python/business` and
+`/java/business` are the same page. An address without one, such as `/business`, opens Python's.
+
 | Page | Address |
 |---|---|
-| Live code | http://localhost:8400/ (`?program=release` or `?program=incident` opens that program) |
-| Demonstrations | http://localhost:8400/demonstrations |
-| Business processes | http://localhost:8400/business |
-| Distributed systems | http://localhost:8400/distributed |
-| Integrations | http://localhost:8400/integrations |
-| Training | http://localhost:8400/training |
-| Agent chat | http://localhost:8400/chat |
-| Performance | http://localhost:8400/performance |
-| Process monitor | http://localhost:8400/watch (`?id=<workflow id>` opens one process) |
+| Live code | http://localhost:8400/python/ (`?program=release` or `?program=incident` opens that program) |
+| Demonstrations | http://localhost:8400/python/demonstrations |
+| Business processes | http://localhost:8400/python/business |
+| Distributed systems | http://localhost:8400/python/distributed |
+| Integrations | http://localhost:8400/python/integrations |
+| Training | http://localhost:8400/python/training |
+| Agent chat | http://localhost:8400/python/chat |
+| Performance | http://localhost:8400/python/performance |
+| Process monitor | http://localhost:8400/python/watch (`?id=<workflow id>` opens one process) |
 | Temporal Web UI | http://localhost:8233 |
 | n8n | http://localhost:5678 (`demo@example.com`, password `temporal-demo`; only this computer can open it) |
 | Tickets (Gitea) | http://localhost:3300 (`demo` or `sam`, password `temporal-demo`; only this computer can open it) |

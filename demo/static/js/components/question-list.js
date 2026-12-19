@@ -6,7 +6,7 @@
  * @author Roger Murphy <roger.murphy@emeraldcoastsystemsgroup.com>
  * @version 1.0.0
  */
-import { api } from "../lib/api.js";
+import { api, page } from "../lib/api.js";
 import { button, el, render } from "../lib/dom.js";
 
 /** The numbered questions on the left of a page. */
@@ -38,7 +38,7 @@ class QuestionList extends HTMLElement {
     title.append(el("span", "n", `${number}.`), el("span", "", scenario.question));
     const choices = scenario.buttons.map((choice, index) =>
       button(choice.label, index === 0 ? "primary small" : "small", () =>
-        choice.href ? location.assign(choice.href) : this.#run(scenario, choice),
+        choice.href ? location.assign(page(choice.href)) : this.#run(scenario, choice),
       ),
     );
     const row = el("div", "row");

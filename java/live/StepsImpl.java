@@ -208,7 +208,8 @@ public final class StepsImpl implements Steps {
                 return "rolled back to " + shop.rollBack(version);
               }
               if (Advice.RESTART.equals(fix)) {
-                shop.restart(info.getWorkflowRunId() + "/" + info.getActivityId()); // tried again, it is the same restart
+                // Tried again, it is the same restart.
+                shop.restart(info.getWorkflowRunId() + "/" + info.getActivityId());
                 return "restarted";
               }
               return null;

@@ -119,7 +119,8 @@ public final class Client {
 
     /** Send JSON, and return the answer whatever its status. */
     Http.Response send(String path, Object body) {
-      return Http.throughSocket(socket, "POST", path, json(body == null ? new LinkedHashMap<>() : body), login, waiting);
+      return Http.throughSocket(socket, "POST", path, json(body == null ? new LinkedHashMap<>() : body), login,
+          waiting);
     }
 
     /**

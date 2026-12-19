@@ -1,9 +1,10 @@
 /**
  * <language-choice>: the language whose workers carry out what the pages start, chosen from a small list.
  *
- * The list comes from `/api/languages`, so another language needs nothing here. The choice is kept in this browser
- * and goes along with every request (`lib/api.js`). A language that cannot run on this computer is shown but cannot
- * be chosen, and the pointer says what is missing. Where the chosen language does not have every part of the demo
+ * The list comes from `/api/languages`, so another language needs nothing here. The choice is the first part of the
+ * page's address, `/java/business`, and choosing another opens the same page under that one (`lib/api.js`). A
+ * language that cannot run on this computer is shown but cannot be chosen, and the pointer says what is missing; an
+ * address that names it opens the same page in the first language. Where the chosen language does not have every part of the demo
  * yet, a note says how many parts run in the first language instead; each run says so too.
  *
  * @author Roger Murphy <roger.murphy@emeraldcoastsystemsgroup.com>
@@ -26,10 +27,10 @@ class LanguageChoice extends HTMLElement {
     }
     if (!Array.isArray(list) || !list.length) return;
     const first = list[0];
-    let chosen = list.find((one) => one.key === language());
+    const chosen = list.find((one) => one.key === language());
     if (!chosen?.available) {
-      chosen = first;
       chooseLanguage(first.key);
+      return;
     }
     const options = Object.fromEntries(
       list.map((one) => [
@@ -37,10 +38,7 @@ class LanguageChoice extends HTMLElement {
         { name: one.available ? one.title : `${one.title} (not here)`, disabled: !one.available, hint: one.missing },
       ]),
     );
-    const control = choice(options, chosen.key, LABEL, (key) => {
-      chooseLanguage(key);
-      location.reload();
-    });
+    const control = choice(options, chosen.key, LABEL, chooseLanguage);
     const missing = list.filter((one) => !one.available).map((one) => `${one.title}: ${one.missing}.`);
     control.title = [LABEL, ...missing].join("\n");
     render(this, el("span", "small muted", "Workers in"), control, this.#rest(chosen, first));

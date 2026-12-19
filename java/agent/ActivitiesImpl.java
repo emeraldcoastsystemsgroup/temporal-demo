@@ -142,7 +142,8 @@ public final class ActivitiesImpl implements Activities {
     boolean inside = step.post.view.equals(Shared.INSIDE);
     int from = inside ? Math.max(0, written.size() - 1) : 0;
     Outcome outcome = fits(outcome(report, written.subList(from, written.size())));
-    say(name + ": " + outcome.status + ", " + outcome.modelCalls + " model call" + (outcome.modelCalls == 1 ? "" : "s"));
+    String calls = outcome.modelCalls + " model call" + (outcome.modelCalls == 1 ? "" : "s");
+    say(name + ": " + outcome.status + ", " + calls);
     return outcome;
   }
 
@@ -157,7 +158,8 @@ public final class ActivitiesImpl implements Activities {
     int size = asPythonStores(outcome);
     if (size >= MOST_STORED) {
       throw ApplicationFailure.newNonRetryableFailure(
-          "this turn's record is " + Numbers.fixed(size / 1_048_576.0, 1, false) + " MB, and Temporal stores at most 2 MB "
+          "this turn's record is " + Numbers.fixed(size / 1_048_576.0, 1, false)
+              + " MB, and Temporal stores at most 2 MB "
               + "in one value. Start a new conversation, or choose a model with a smaller context.",
           "TooLargeToStore");
     }

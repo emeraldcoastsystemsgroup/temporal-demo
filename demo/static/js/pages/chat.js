@@ -15,7 +15,7 @@ import "../components/status-bar.js";
 import "../components/stored-view.js";
 import "../components/worker-panel.js";
 import "../components/workspace-view.js";
-import { api } from "../lib/api.js";
+import { api, page } from "../lib/api.js";
 import { button, render } from "../lib/dom.js";
 
 /** Where the browser keeps which conversation was open, so that coming back to the page opens it again. */
@@ -40,7 +40,7 @@ chat.addEventListener("chat", ({ detail }) => {
   const query = detail.chat ? `?view=${detail.view}&id=${detail.chat}` : `?view=${detail.view}`;
   if (query === followed) return;
   followed = query;
-  history.replaceState(null, "", `/chat${query}`);
+  history.replaceState(null, "", page(`/chat${query}`));
   localStorage.setItem(LAST_OPENED, query);
   chats.selected = detail;
   harness.follow(detail.view, detail.chat);
