@@ -22,7 +22,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** Two small programs, `total` and `strict`, and the steps they share. */
+/** Two small programs, {@code total} and {@code strict}, and the steps they share. */
 public final class Scripts {
   private Scripts() {}
 

@@ -40,12 +40,12 @@ public final class Store {
   private Store() {}
 
   /**
-   * Read the file, let `change` modify the data, save it, and return what `change` returned.
+   * Read the file, let {@code change} modify the data, save it, and return what {@code change} returned.
    *
    * @param path The JSON file. It is made when it does not exist.
    * @param change Changes the data in place.
-   * @param <T> What `change` returns.
-   * @return Whatever `change` returned.
+   * @param <T> What {@code change} returns.
+   * @return Whatever {@code change} returned.
    */
   public static <T> T update(Path path, Function<Map<String, Object>, T> change) {
     return locked(
@@ -88,8 +88,8 @@ public final class Store {
    *
    * @param path The file that is read or changed.
    * @param work What to do.
-   * @param <T> What `work` returns.
-   * @return Whatever `work` returned.
+   * @param <T> What {@code work} returns.
+   * @return Whatever {@code work} returned.
    */
   @SuppressWarnings("try") // the lock is held until the block ends, and nothing in the block names it
   public static <T> T locked(Path path, Supplier<T> work) {
@@ -115,7 +115,7 @@ public final class Store {
     return text.trim().isEmpty() ? new LinkedHashMap<>() : JSON.readValue(text, RECORDS);
   }
 
-  /** The layout of Python's `json.dump(data, file, indent=1)`. */
+  /** The layout of Python's {@code json.dump(data, file, indent=1)}. */
   private static final class AsPython extends DefaultPrettyPrinter {
     private static final long serialVersionUID = 1L;
 

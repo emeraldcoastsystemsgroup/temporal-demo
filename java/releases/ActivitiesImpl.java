@@ -17,6 +17,9 @@ import releases.Shared.Invoice;
 
 /** What a Java worker on the invoices task queue runs for each step. */
 public final class ActivitiesImpl implements Activities {
+  /** Make the steps, for a worker to register. */
+  public ActivitiesImpl() {}
+
   /** Print one line on the worker's console, with the invoice and the step. */
   private static void say(String text) {
     ActivityInfo info = Activity.getExecutionContext().getInfo();

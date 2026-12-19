@@ -21,12 +21,15 @@ import java.util.Set;
 
 /** What a workflow has received and not taken yet. */
 public final class Inbox {
+  /** Make one for a run of a workflow, with no message kept yet. */
+  public Inbox() {}
+
   /** Something another system has to say. */
   public static final class Message {
     /** The sender's id for the message, the same when it sends the message again. */
     public String id;
 
-    /** What the message is about, such as `delivered`. */
+    /** What the message is about, such as {@code delivered}. */
     public String kind;
 
     /** What it says. */
@@ -66,7 +69,7 @@ public final class Inbox {
   /**
    * Wait for the oldest message of one kind that nobody has taken yet.
    *
-   * @param kind The kind of message, such as `delivered`.
+   * @param kind The kind of message, such as {@code delivered}.
    * @param timeout How long to wait.
    * @param summary The label of the wait in the Web UI.
    * @return The message, or null when none came in time.

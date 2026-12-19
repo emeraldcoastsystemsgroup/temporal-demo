@@ -17,7 +17,7 @@ public interface Activities {
    * Send the invoice to the customer.
    *
    * @param invoice The invoice to send.
-   * @return `sent`.
+   * @return {@code sent}.
    */
   @ActivityMethod(name = "send_invoice")
   String sendInvoice(Invoice invoice);
@@ -35,7 +35,7 @@ public interface Activities {
    * Take the payment.
    *
    * @param invoice The invoice to collect.
-   * @return `paid`.
+   * @return {@code paid}.
    */
   @ActivityMethod(name = "collect_payment")
   String collectPayment(Invoice invoice);

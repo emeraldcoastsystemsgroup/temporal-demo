@@ -35,6 +35,7 @@ no prefix: `from tour.shared import connect`, `python -m tour.worker`.
 | `java/<feature>/` | The same feature in Java, for `tour`, `training`, `purchase`, `pipeline`, `batch`, `reports`, `payroll`, `busy`, `releases`, `n8n` and `script` so far ([the list](LANGUAGES.md#what-is-written-in-which-language)). A Java worker polls the Python task queue's name with `-java` after it |
 | `java/build.gradle`, `java/gradlew`, `bin/java` | One Gradle project for all the Java, built for Java 8 with warnings as errors. `./bin/java build` builds it with the Gradle wrapper; `./bin/java <class> ...` runs a class with the built libraries |
 | `typescript/training/` | The training workflow again in TypeScript, calling the same steps |
+| `demo/maps.py` | Each business process as a map of boxes, and where one run is on it: the Business processes page and the Process monitor draw it (`process-map.js`) |
 | `demo/` | The web server (`app.py`, `chat_api.py`, `codec_api.py`, `systems_api.py`, `products_api.py`), the systems as the pages use them (`company.py`), the Live code page (`live_api.py`, `live.py`, `live_chart.py`, `stories.py`, `source.py`), the reset before a presentation (`stage.py`), the demonstrations (`scenarios/`), the worker manager (`workers.py`), the list of languages and the choice of one (`languages.py`), the process view's data (`observe.py`, `timeline.py`), the Performance page (`performance_api.py`, `performance.py`), what the Training page shows of a run and its table (`training_api.py`) and the pages (`static/`) |
 | `tools/` | `bootstrap.py` is what `bin/setup` runs: it checks the computer, makes `.venv`, installs the pinned libraries, the Temporal CLI and the chat's harness; `smoke.py` is `./bin/demo test`: it runs real demonstrations through the pages and fails when one fails, in Python or, with `--language java`, on workers in Java; `record_histories.py` records the histories that later versions must replay; `make_env.py` builds `.env` from keys you have; `headers.py` keeps the author and the version in every file's header; `languages.py` compares what the Java offers with what the Python offers, name by name, and writes the table in `docs/LANGUAGES.md`; `same_question.py` shows that a model does not always answer the same; `check_judge.py` tests the comparison of two answers on pairs sorted by hand |
 | `tests/` | Workflow, activity and page-logic tests on the SDK's time-skipping test server, with the real microservices over HTTP, the real agent harness and a scripted model server, and the n8n wrapper around a small engine in Node.js; they never touch the cluster, Kubernetes or a real model. `tests/histories/` holds the recorded histories that every version must replay. The harness's tests are skipped, with the reason, where the harness or a sandbox is missing |
@@ -116,7 +117,8 @@ python -m training.start --real --junk 300      # a LoRA on a language model; 12
 python -m training.start --spoiled 100 --typescript   # the workflow in TypeScript; needs `npm run worker` in typescript/training
 python -m training.start --spoiled 100 --java         # the workflow in Java; needs its worker, see docs/TRAINING.md
 
-./bin/java build                                      # the Java, once and after a change; needs a JDK, 11 or newer
+./bin/java build                                      # the Java, once and after a change; needs a JDK, 17 or newer
+./bin/java docs                                       # the Java's documentation, with javadoc's strict checks
 ./bin/java tour.Worker                                # the order process in Java, on the task queue orders-java
 ./bin/java tour.Start --amount 250                    # an order that the Java worker carries out
 python -m tools.languages                             # does the Java offer what the Python offers?
@@ -155,3 +157,11 @@ npx prettier@3.6.2 --check "demo/static/**/*.{js,css}" "python/n8n/*.cjs" "pytho
 Opening the folder in VS Code (`code .` in the `temporal-demo` folder) uses `.vscode/`: the project's `.venv` as the
 interpreter (completions, go-to-definition and type checking through Pylance), Ruff on save, the tests in the
 Testing panel, and launch configurations for the server, a worker and the tests.
+
+For the Java, VS Code needs Red Hat's Java extension and Microsoft's Java debugger, Java Projects, test runner and
+Gradle extensions (`.vscode/extensions.json` recommends them), and a JDK 21 for the language server, named in your
+own settings as `java.jdt.ls.java.home` (the code is still built for Java 8). Then completions, `Ctrl+click` to a
+method, class or file, and `Shift+F12` for every use work in `java/`; `Ctrl+Shift+B` builds the Java; the Gradle view
+lists every Gradle task on a right click (java › Tasks › distribution › installDist); and the Run and Debug list has
+a Java order worker and "A Java worker of the open file's feature", with breakpoints. The language server and the
+Gradle import take about 1.5 GB of memory; `java/gradle.properties` makes Gradle's own process small and short-lived.

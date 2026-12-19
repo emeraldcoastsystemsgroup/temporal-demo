@@ -21,6 +21,7 @@ from temporalio.service import RPCError
 from tour.activities import ledger_entry
 from tour.shared import workflow_url
 
+from . import maps
 from .timeline import Event, Node, Opener, is_encrypted, summarise, timeline
 
 PREFIXES = (
@@ -150,6 +151,8 @@ class WorkflowView:
     ledger: dict[str, Any] | None = None
     encrypted: bool = False
     build: str = ""
+    map: dict[str, Any] | None = None
+    """The process as boxes, with where this run is on them, for a process that has a map (``demo/maps.py``)."""
 
     def as_dict(self) -> dict[str, Any]:
         """Convert to plain data for JSON. Long texts, such as what a model was sent, are cut."""
@@ -270,6 +273,7 @@ async def workflow_view(
                 view.stage = stage
                 break
     view.nodes = timeline(events, raw, pending_steps(description), view.awaiting)
+    view.map = maps.drawn(view.type, view.status, view.nodes)
     if raw:
         view.encrypted = any(map(is_encrypted, raw[0].workflow_execution_started_event_attributes.input.payloads))
     view.events, view.event_count = events[-EVENTS_SHOWN:], len(events)

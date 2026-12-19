@@ -2,6 +2,38 @@
   "version": "0.2.0",
   "configurations": [
     {
+      "name": "Order worker in Java (tour.Worker)",
+      "type": "java",
+      "request": "launch",
+      "projectName": "temporal-demo",
+      "mainClass": "tour.Worker",
+      "args": "--name debug-java",
+      "vmArgs": "-Xmx384m",
+      "env": { "TEMPORAL_DEMO_ROOT": "${workspaceFolder}" },
+      "cwd": "${workspaceFolder}"
+    },
+    {
+      "name": "Start one order in Java (tour.Start)",
+      "type": "java",
+      "request": "launch",
+      "projectName": "temporal-demo",
+      "mainClass": "tour.Start",
+      "vmArgs": "-Xmx384m",
+      "env": { "TEMPORAL_DEMO_ROOT": "${workspaceFolder}" },
+      "cwd": "${workspaceFolder}"
+    },
+    {
+      "name": "A Java worker of the open file's feature",
+      "type": "java",
+      "request": "launch",
+      "projectName": "temporal-demo",
+      "mainClass": "${fileDirnameBasename}.Worker",
+      "args": "--name debug-java",
+      "vmArgs": "-Xmx384m",
+      "env": { "TEMPORAL_DEMO_ROOT": "${workspaceFolder}" },
+      "cwd": "${workspaceFolder}"
+    },
+    {
       "name": "Dashboard (python -m demo)",
       "type": "debugpy",
       "request": "launch",

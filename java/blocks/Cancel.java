@@ -57,7 +57,7 @@ public final class Cancel {
    * <p>A cancel that reached the workflow through a step it waited for is that step's failure. Thrown as it is, the
    * workflow would end as failed.
    *
-   * @param error The cancel that was caught: `isCancel` said yes to it.
+   * @param error The cancel that was caught: {@code isCancel} said yes to it.
    * @return The error to throw once the cleanup is done.
    */
   public static CanceledFailure cancelled(Throwable error) {

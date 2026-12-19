@@ -27,3 +27,9 @@ typescript/training/lib/
 # The training workflow in Java: what Gradle builds from src/, and what it keeps for itself
 java/build/
 java/.gradle/
+# What an editor's Java import writes (VS Code, Eclipse): its own compiled classes and project files.
+java/bin/
+java/.project
+java/.classpath
+java/.settings/
+java/.factorypath

@@ -37,7 +37,7 @@ public final class Shared {
   /**
    * A variable of the environment that makes a worker run the patched version 2 in place of its build's code.
    *
-   * <p>No build has the patched code: it is what `Check` tries a running invoice against. A test sets this to any
+   * <p>No build has the patched code: it is what {@code Check} tries a running invoice against. A test sets this to any
    * value to run an invoice on it, where Python's tests hand a worker of their own the class.
    */
   public static final String PATCHED_VARIABLE = "RELEASES_PATCHED";
@@ -47,7 +47,7 @@ public final class Shared {
   /**
    * Say whether a worker runs the patched version 2 in place of its build's code.
    *
-   * @return True when `RELEASES_PATCHED` is set.
+   * @return True when {@code RELEASES_PATCHED} is set.
    */
   public static boolean patched() {
     String asked = System.getenv(PATCHED_VARIABLE);
@@ -55,8 +55,9 @@ public final class Shared {
   }
 
   /**
-   * The workflow's input. It travels as JSON with the names the Python dataclass has: `invoice_id`, `terms_seconds`,
-   * `step_seconds`.
+   * The workflow's input. It travels as JSON with the names the Python dataclass has: {@code invoice_id},
+   * {@code terms_seconds},
+   * {@code step_seconds}.
    */
   public static final class Invoice {
     /** The business key, also used as the workflow id. */

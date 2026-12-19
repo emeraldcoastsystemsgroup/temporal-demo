@@ -45,6 +45,9 @@ public final class ActivitiesImpl implements Activities {
   private static final TypeReference<LinkedHashMap<String, Object>> FIELDS =
       new TypeReference<LinkedHashMap<String, Object>>() {};
 
+  /** Make the steps, for a worker to register. */
+  public ActivitiesImpl() {}
+
   /** What the wrapper answered: the status of its answer, and the answer's text. */
   private static final class Answer {
     final int status;
@@ -57,7 +60,7 @@ public final class ActivitiesImpl implements Activities {
   }
 
   /**
-   * Find the wrapper's address: `N8N_ATTACHED`, or n8n's own pod. The run's id is added to each path.
+   * Find the wrapper's address: {@code N8N_ATTACHED}, or n8n's own pod. The run's id is added to each path.
    *
    * @return The address.
    */
@@ -72,7 +75,7 @@ public final class ActivitiesImpl implements Activities {
    * <p>The request waits for as long as the node takes. It is sent from a thread of its own, so that this one can
    * tell Temporal twice a second that the step is alive.
    *
-   * @param path What follows the run's id in the address: nothing, or `/steps/` and a number.
+   * @param path What follows the run's id in the address: nothing, or {@code /steps/} and a number.
    * @param body What to send as JSON, or null to send nothing.
    * @return The fields of the wrapper's answer.
    */
@@ -153,7 +156,9 @@ public final class ActivitiesImpl implements Activities {
     return new Answer(status, text.toByteArray());
   }
 
-  /** Write a run's id for an address as Python's `quote(id, safe="")` does, so both languages ask the same one. */
+  /**
+   * Write a run's id for an address as Python's {@code quote(id, safe="")} does, so both languages ask the same one.
+   */
   private static String quoted(String id) {
     try {
       return URLEncoder.encode(id, "UTF-8").replace("+", "%20").replace("*", "%2A").replace("%7E", "~");

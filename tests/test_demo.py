@@ -265,6 +265,8 @@ def test_the_page_s_kubernetes_account_changes_only_the_deployments_it_names() -
     changes = [rule for rule in role["rules"] if {"patch", "update", "create"} & set(rule["verbs"])]
     by_resource = {resource: set(rule.get("resourceNames", [])) for rule in changes for resource in rule["resources"]}
     assert all(names for resource, names in by_resource.items() if resource.startswith("deployments")), by_resource
-    assert by_resource["deployments"] == {"general-worker"}
-    assert by_resource["deployments/scale"] == {"general-worker", "payments-worker", "tickets", *IN_CLUSTER}
+    workers = {"general-worker", "payments-worker"}
+    java = {f"{worker}-java" for worker in workers}  # the same workers in Java (k3s/workers-java.yaml)
+    assert by_resource["deployments"] == {"general-worker", "general-worker-java"}
+    assert by_resource["deployments/scale"] == {*workers, *java, "tickets", *IN_CLUSTER}
     assert not [rule for rule in role["rules"] if "secrets" in rule["resources"]]

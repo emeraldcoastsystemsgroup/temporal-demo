@@ -16,7 +16,7 @@ import java.util.TreeMap;
 
 /** The five calls. Each takes the contract's record so far and returns a new one with a field more. */
 public final class Processes {
-  /** How long each pretend call takes, in seconds. The variable `PIPELINE_CALL_SECONDS` sets another length. */
+  /** How long each pretend call takes, in seconds. The variable {@code PIPELINE_CALL_SECONDS} sets another length. */
   public static final double CALL_SECONDS = callSeconds();
 
   private Processes() {}
@@ -25,7 +25,7 @@ public final class Processes {
    * Look up the customer.
    *
    * @param data The contract's record so far.
-   * @return The record, with `customer_id` added.
+   * @return The record, with {@code customer_id} added.
    */
   public static Map<String, Object> step1(Map<String, Object> data) {
     call();
@@ -36,7 +36,7 @@ public final class Processes {
    * Run a credit check.
    *
    * @param data The contract's record so far.
-   * @return The record, with `credit_score` added.
+   * @return The record, with {@code credit_score} added.
    */
   public static Map<String, Object> step2(Map<String, Object> data) {
     call();
@@ -47,7 +47,7 @@ public final class Processes {
    * Price a quote from the credit score.
    *
    * @param data The contract's record so far.
-   * @return The record, with `price` added.
+   * @return The record, with {@code price} added.
    */
   public static Map<String, Object> step3(Map<String, Object> data) {
     call();
@@ -58,7 +58,7 @@ public final class Processes {
    * Create the contract.
    *
    * @param data The contract's record so far.
-   * @return The record, with `contract_id` added.
+   * @return The record, with {@code contract_id} added.
    */
   public static Map<String, Object> step4(Map<String, Object> data) {
     call();
@@ -70,7 +70,7 @@ public final class Processes {
    * Send the contract to the customer.
    *
    * @param data The contract's record so far.
-   * @return The record, with `sent` added.
+   * @return The record, with {@code sent} added.
    */
   public static Map<String, Object> step5(Map<String, Object> data) {
     call();

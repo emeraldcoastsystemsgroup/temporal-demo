@@ -26,7 +26,8 @@ public final class Shared {
 
   /**
    * The demo's key, made on first use and kept out of the repository. Python's workers and the pages' codec server
-   * use the same file, so each reads what the other wrote. The variable `PAYROLL_STATE` names another folder for it.
+   * use the same file, so each reads what the other wrote. The variable {@code PAYROLL_STATE} names another folder for
+   * it.
    */
   public static final Path KEY_FILE = Settings.state("payroll").resolve("payload.key");
 
@@ -35,7 +36,7 @@ public final class Shared {
   /**
    * The workflow's input: the kind of data nobody wants on someone else's server.
    *
-   * <p>`employeeNumber` and the rest are invented.
+   * <p>{@code employeeNumber} and the rest are invented.
    */
   public static final class PayRun {
     /** The business key, also used as the workflow id. */

@@ -29,10 +29,10 @@ public final class Worker {
   public static final Map<String, Class<? extends InvoiceWorkflow>> CODE = code();
 
   /**
-   * Makes the patched code note its change in the search attribute `TemporalChangeVersion` as well as in the
-   * history, as Python's `workflow.patched` does. So the invoices that took the new path can be found in both
-   * languages, and counted before the question about the change is deleted. Java writes `early-discount-1` there,
-   * the change and its version; Python writes `early-discount`.
+   * Makes the patched code note its change in the search attribute {@code TemporalChangeVersion} as well as in the
+   * history, as Python's {@code workflow.patched} does. So the invoices that took the new path can be found in both
+   * languages, and counted before the question about the change is deleted. Java writes {@code early-discount-1} there,
+   * the change and its version; Python writes {@code early-discount}.
    */
   public static final WorkflowImplementationOptions FINDABLE =
       WorkflowImplementationOptions.newBuilder().setEnableUpsertVersionSearchAttributes(true).build();
@@ -77,7 +77,7 @@ public final class Worker {
     return Collections.unmodifiableMap(code);
   }
 
-  /** Say what is wrong with the command line and end the program with status 2, as Python's `argparse` does. */
+  /** Say what is wrong with the command line and end the program with status 2, as Python's {@code argparse} does. */
   private static void refuse(String why) {
     System.err.println("error: " + why);
     System.exit(2);

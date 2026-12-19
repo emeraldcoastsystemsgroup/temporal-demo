@@ -31,7 +31,7 @@ public interface Activities {
    * Send the run's request to n8n again, with the outputs that are recorded.
    *
    * @param again The request that started the run, and the outputs that are recorded.
-   * @return Nothing. It is `Void`, not `void`, so that one empty value is recorded, as Python records one.
+   * @return Nothing. It is {@code Void}, not {@code void}, so that one empty value is recorded, as Python records one.
    */
   @ActivityMethod(name = "run_again")
   Void runAgain(Again again);

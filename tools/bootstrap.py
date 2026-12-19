@@ -259,7 +259,7 @@ def java_programs() -> None:
     except (OSError, subprocess.SubprocessError):
         can_build = False
     if not can_build:
-        print("The Java workers are not built: no JDK (11 or newer) is here. Later: ./bin/java build", flush=True)
+        print("The Java workers are not built: no JDK (17 or newer) is here. Later: ./bin/java build", flush=True)
         return
     print("Building the Java workers.", flush=True)
     try:

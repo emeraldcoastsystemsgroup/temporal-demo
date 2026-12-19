@@ -22,6 +22,9 @@ public final class QuoteWorkflowImpl implements QuoteWorkflow {
   public static final RetryOptions TWICE_A_SECOND =
       RetryOptions.newBuilder().setInitialInterval(Duration.ofMillis(500)).setBackoffCoefficient(1.0).build();
 
+  /** Make the workflow. The worker makes one for each run it carries out. */
+  public QuoteWorkflowImpl() {}
+
   @Override
   public double run(Quote quote) {
     ActivityOptions.Builder options =

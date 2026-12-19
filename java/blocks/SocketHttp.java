@@ -1,6 +1,6 @@
 /*
- * One HTTP request to a service that listens on a socket file, as the partner's service does. Python's steps reach
- * such a service with `httpx.AsyncHTTPTransport(uds=...)`.
+ * One HTTP request to a service that listens on a socket file, as the partner's service and the finance system do.
+ * Python's steps reach such a service with `httpx.AsyncHTTPTransport(uds=...)`.
  *
  * Java 8 cannot open a socket file by itself, and `HttpURLConnection` cannot be given one. The gRPC library that the
  * Temporal SDK brings can, on Linux, which is where the demonstrations run: this uses its network code (Netty, under
@@ -10,7 +10,7 @@
  * @author Roger Murphy <roger.murphy@emeraldcoastsystemsgroup.com>
  * @version 1.0.0
  */
-package busy;
+package blocks;
 
 import io.grpc.netty.shaded.io.netty.bootstrap.Bootstrap;
 import io.grpc.netty.shaded.io.netty.buffer.ByteBuf;
@@ -34,6 +34,7 @@ import java.net.SocketTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.concurrent.CompletableFuture;
@@ -43,7 +44,7 @@ import java.util.concurrent.TimeoutException;
 
 /** A small HTTP client for a socket file. */
 public final class SocketHttp {
-  /** How long to wait for the connection, and then for the answer, in seconds. It is the wait `httpx` has. */
+  /** How long to wait for the connection, and then for the answer, in seconds. It is the wait {@code httpx} has. */
   public static final int PATIENCE_SECONDS = 5;
 
   private SocketHttp() {}
@@ -74,7 +75,7 @@ public final class SocketHttp {
     /**
      * Return the words that came with the status.
      *
-     * @return The words, for example `Too Many Requests`.
+     * @return The words, for example {@code Too Many Requests}.
      */
     public String reason() {
       return reason;
@@ -104,8 +105,8 @@ public final class SocketHttp {
    * Send JSON to a service with POST and wait for its answer.
    *
    * @param socket The socket file the service listens on.
-   * @param host The name the request gives the service, for example `partner`.
-   * @param path Where to post, for example `/quotes`.
+   * @param host The name the request gives the service, for example {@code partner}.
+   * @param path Where to post, for example {@code /quotes}.
    * @param json What to send.
    * @return The service's answer, whatever its status.
    * @throws ConnectException Nobody listens on the socket file.
@@ -113,16 +114,37 @@ public final class SocketHttp {
    * @throws IOException The request could not be sent, or the answer is not HTTP.
    */
   public static Answer post(Path socket, String host, String path, String json) throws IOException {
-    byte[] body = json.getBytes(StandardCharsets.UTF_8);
-    String head =
-        "POST " + path + " HTTP/1.1\r\n"
-            + "Host: " + host + "\r\n"
-            + "Accept: */*\r\n"
-            + "Connection: close\r\n"
-            + "Content-Length: " + body.length + "\r\n"
-            + "Content-Type: application/json\r\n\r\n";
+    return send(socket, host, "POST", path, Collections.<String, String>emptyMap(), json);
+  }
+
+  /**
+   * Send a request with headers of its own, and wait for its answer.
+   *
+   * @param socket The socket file the service listens on.
+   * @param host The name the request gives the service, for example {@code ledger}.
+   * @param method The HTTP method, for example {@code POST} or {@code GET}.
+   * @param path The path, ready for the request line, for example {@code /documents}.
+   * @param headers Headers to send besides those of every request, for example {@code Idempotency-Key}.
+   * @param json What to send, or null to send no body.
+   * @return The service's answer, whatever its status.
+   * @throws ConnectException Nobody listens on the socket file.
+   * @throws SocketTimeoutException The service did not answer in time.
+   * @throws IOException The request could not be sent, or the answer is not HTTP.
+   */
+  public static Answer send(
+      Path socket, String host, String method, String path, Map<String, String> headers, String json)
+      throws IOException {
+    byte[] body = json == null ? new byte[0] : json.getBytes(StandardCharsets.UTF_8);
+    StringBuilder head = new StringBuilder(method + " " + path + " HTTP/1.1\r\n");
+    head.append("Host: ").append(host).append("\r\nAccept: */*\r\nConnection: close\r\n");
+    if (json != null) {
+      head.append("Content-Length: ").append(body.length).append("\r\nContent-Type: application/json\r\n");
+    }
+    for (Map.Entry<String, String> header : headers.entrySet()) {
+      head.append(header.getKey()).append(": ").append(header.getValue()).append("\r\n");
+    }
     ByteArrayOutputStream request = new ByteArrayOutputStream();
-    request.write(head.getBytes(StandardCharsets.US_ASCII));
+    request.write(head.append("\r\n").toString().getBytes(StandardCharsets.UTF_8));
     request.write(body);
     return read(exchange(socket, request.toByteArray()));
   }

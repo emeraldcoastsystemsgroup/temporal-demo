@@ -26,8 +26,8 @@ public interface Activities {
    * Send it. The document's name is the mail service's duplicate check, so a repeated request sends nothing.
    *
    * @param statement The customer's statement.
-   * @param document The document's name, from `renderStatement`.
-   * @return What the mail service answered: `sent`, or `already sent`.
+   * @param document The document's name, from {@code renderStatement}.
+   * @return What the mail service answered: {@code sent}, or {@code already sent}.
    */
   @ActivityMethod(name = "send_statement")
   String sendStatement(Statement statement, String document);

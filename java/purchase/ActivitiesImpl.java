@@ -25,6 +25,9 @@ import purchase.Shared.PurchaseRequest;
 
 /** What a Java worker on the purchases task queue runs for each step. */
 public final class ActivitiesImpl implements Activities {
+  /** Make the steps, for a worker to register. */
+  public ActivitiesImpl() {}
+
   /** Print one line in the worker's console with the request and the step's attempt. */
   private static void say(String text) {
     ActivityInfo info = Activity.getExecutionContext().getInfo();

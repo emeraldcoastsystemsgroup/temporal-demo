@@ -25,14 +25,20 @@ import java.util.Arrays;
 import java.util.List;
 import tour.Shared.Order;
 
-/** The order's process. `HumanTask` gives it the question for a person, and the `decide` update that answers it. */
+/**
+ * The order's process. {@code HumanTask} gives it the question for a person, and the {@code decide} update that answers
+ * it.
+ */
 public final class OrderWorkflowImpl extends HumanTask implements OrderWorkflow {
   private String status = "received";
   private String reason = "";
   private String signalled;
 
-  /** The steps that began and are not taken back: `charge`, then `reserve`. */
+  /** The steps that began and are not taken back: {@code charge}, then {@code reserve}. */
   private final List<String> begun = new ArrayList<>();
+
+  /** Make the workflow. The worker makes one for each run it carries out. */
+  public OrderWorkflowImpl() {}
 
   @Override
   public String run(Order order) {

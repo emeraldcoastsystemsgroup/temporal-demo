@@ -23,13 +23,16 @@ public final class ActivitiesImpl implements Activities {
   /** How many characters of the bank account a payment names. */
   private static final int ACCOUNT_SHOWN = 4;
 
+  /** Make the steps, for a worker to register. */
+  public ActivitiesImpl() {}
+
   /** Print one line on the worker's console, with the step it belongs to. */
   private static void say(String text) {
     ActivityInfo info = Activity.getExecutionContext().getInfo();
     System.out.println(String.format("%s  %-16s %s", info.getWorkflowId(), info.getActivityType(), text));
   }
 
-  /** Round an amount to whole cents as Python's `round(amount, 2)` does: a tie goes to the even cent. */
+  /** Round an amount to whole cents as Python's {@code round(amount, 2)} does: a tie goes to the even cent. */
   private static double cents(double amount) {
     return Double.parseDouble(Numbers.fixed(amount, 2, false));
   }

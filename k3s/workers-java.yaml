@@ -1,0 +1,75 @@
+# The business workers written in Java, beside the Python ones of workers.yaml: the same two Deployments under the same
+# names with -java at the end, and each polls the task queue of its Python twin with -java at the end. They call the
+# same services, and the payments worker gets the same key.
+#
+# What differs from workers.yaml, and why:
+#   - the image is temporal-demo-java (k3s/java.Dockerfile), and JAVA_TAG stands for its tag as IMAGE_TAG does there;
+#   - `args` in place of `command`: the image starts Java with its memory limits, and a pod names the program;
+#   - more memory: a Java worker takes 200 to 230 MB once it has run every business process;
+#   - a folder at /tmp: the root file system is read-only, and Java's network library unpacks a file there.
+#
+# Author: Roger Murphy <roger.murphy@emeraldcoastsystemsgroup.com>
+# Version: 1.0.0
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: general-worker-java
+  namespace: business
+  labels: {app: general-worker-java, kind: worker}
+spec:
+  replicas: 2
+  selector: {matchLabels: {app: general-worker-java}}
+  template:
+    metadata: {labels: {app: general-worker-java, kind: worker}}
+    spec:
+      terminationGracePeriodSeconds: 30  # longer than --grace: a pod that is replaced finishes its steps first
+      containers:
+        - name: main
+          image: temporal-demo-java:JAVA_TAG
+          args: [business.Worker, --role, general, --slots, "2", --grace, "20", --name, $(POD)]
+          env:
+            - {name: POD, valueFrom: {fieldRef: {fieldPath: metadata.name}}}
+            - {name: TEMPORAL_ADDRESS, value: "temporal:7233"}
+          resources: {requests: {cpu: 50m, memory: 200Mi}, limits: {memory: 384Mi}}
+          securityContext:
+            runAsNonRoot: true
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - {name: tmp, emptyDir: {sizeLimit: 32Mi}}
+---
+# The special worker: the only Java pod that gets the payment key.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: payments-worker-java
+  namespace: business
+  labels: {app: payments-worker-java, kind: worker}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: payments-worker-java}}
+  template:
+    metadata: {labels: {app: payments-worker-java, kind: worker}}
+    spec:
+      terminationGracePeriodSeconds: 30
+      containers:
+        - name: main
+          image: temporal-demo-java:JAVA_TAG
+          args: [business.Worker, --role, payments, --slots, "20", --grace, "20", --name, $(POD)]
+          env:
+            - {name: POD, valueFrom: {fieldRef: {fieldPath: metadata.name}}}
+            - {name: TEMPORAL_ADDRESS, value: "temporal:7233"}
+            - {name: PAYMENTS_KEY, valueFrom: {secretKeyRef: {name: payments-key, key: key}}}
+          resources: {requests: {cpu: 50m, memory: 200Mi}, limits: {memory: 384Mi}}
+          securityContext:
+            runAsNonRoot: true
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - {name: tmp, emptyDir: {sizeLimit: 32Mi}}

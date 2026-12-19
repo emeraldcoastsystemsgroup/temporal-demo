@@ -48,8 +48,8 @@ public final class Runner {
   /**
    * Make the options every worker takes: --name, --slots, --grace and --queue.
    *
-   * @param description What the worker does, for `--help`.
-   * @param taskQueue The queue the worker takes work from when `--queue` is not given.
+   * @param description What the worker does, for {@code --help}.
+   * @param taskQueue The queue the worker takes work from when {@code --queue} is not given.
    * @return The options, to which a worker can add its own before it reads the command line.
    */
   public static Args options(String description, String taskQueue) {
@@ -57,11 +57,12 @@ public final class Runner {
   }
 
   /**
-   * Make the same options for a worker with a name of its own, as `worker_parser(description, default_name)` does.
+   * Make the same options for a worker with a name of its own, as {@code worker_parser(description, default_name)}
+   * does.
    *
-   * @param description What the worker does, for `--help`.
-   * @param taskQueue The queue the worker takes work from when `--queue` is not given.
-   * @param name The worker's name when `--name` is not given.
+   * @param description What the worker does, for {@code --help}.
+   * @param taskQueue The queue the worker takes work from when {@code --queue} is not given.
+   * @param name The worker's name when {@code --name} is not given.
    * @return The options, to which a worker can add its own before it reads the command line.
    */
   public static Args options(String description, String taskQueue, String name) {
@@ -75,7 +76,7 @@ public final class Runner {
   /**
    * Connect, poll the task queue until Ctrl-C (hard kill) or SIGTERM (graceful drain), then return.
    *
-   * @param args The options from `options`, read from the command line.
+   * @param args The options from {@code options}, read from the command line.
    * @param register Gives the worker its workflow classes and its steps.
    */
   public static void run(Args args, Consumer<Worker> register) {
@@ -85,7 +86,7 @@ public final class Runner {
   /**
    * Do the same with another converter, for example one that encrypts payloads.
    *
-   * @param args The options from `options`, read from the command line.
+   * @param args The options from {@code options}, read from the command line.
    * @param converter How values travel.
    * @param register Gives the worker its workflow classes and its steps.
    */
@@ -101,6 +102,11 @@ public final class Runner {
     private Consumer<WorkerFactoryOptions.Builder> factory = builder -> {};
 
     /**
+     * Start from what every worker has: the plain converter, the queue of its command line, and the SDK's own settings.
+     */
+    public With() {}
+
+    /**
      * Send values another way, for example encrypted.
      *
      * @param converter How values travel.
@@ -112,9 +118,10 @@ public final class Runner {
     }
 
     /**
-     * Name the task queue for a worker whose queue depends on another option, such as `--part` or `--program`.
+     * Name the task queue for a worker whose queue depends on another option, such as {@code --part} or
+     * {@code --program}.
      *
-     * @param queue The queue to take work from when `--queue` is not given.
+     * @param queue The queue to take work from when {@code --queue} is not given.
      * @return This, to go on with.
      */
     public With queue(String queue) {
@@ -123,7 +130,7 @@ public final class Runner {
     }
 
     /**
-     * Set more on the worker, for example which version of the code it runs (`setDeploymentOptions`).
+     * Set more on the worker, for example which version of the code it runs ({@code setDeploymentOptions}).
      *
      * @param worker Receives the worker's settings after this class has made its own.
      * @return This, to go on with.
@@ -134,7 +141,7 @@ public final class Runner {
     }
 
     /**
-     * Set more on what the worker is made by, for example interceptors (`setWorkerInterceptors`).
+     * Set more on what the worker is made by, for example interceptors ({@code setWorkerInterceptors}).
      *
      * @param factory Receives the settings of the worker's factory.
      * @return This, to go on with.
@@ -148,7 +155,7 @@ public final class Runner {
   /**
    * Do the same for a worker with settings of its own.
    *
-   * @param args The options from `options`, read from the command line.
+   * @param args The options from {@code options}, read from the command line.
    * @param with What this worker sets apart.
    * @param register Gives the worker its workflow classes and its steps.
    */
@@ -218,7 +225,8 @@ public final class Runner {
   /**
    * Do something when the program gets a signal.
    *
-   * <p>Java has no public way to take a signal. The class that does it, `sun.misc.Signal`, is in every Java from 8
+   * <p>Java has no public way to take a signal. The class that does it, {@code sun.misc.Signal}, is in every Java from
+   * 8
    * on, but a program built for Java 8 by a newer compiler may not name it, so it is looked up when the program runs.
    */
   private static void onSignal(String signal, Runnable action) {
@@ -237,7 +245,8 @@ public final class Runner {
                 : method.getName().equals("hashCode") ? (Object) System.identityHashCode(proxy) : "signal " + signal;
           };
       Object handles = Proxy.newProxyInstance(handler.getClassLoader(), new Class<?>[] {handler}, call);
-      kind.getMethod("handle", kind, handler).invoke(null, kind.getConstructor(String.class).newInstance(signal), handles);
+      Object named = kind.getConstructor(String.class).newInstance(signal);
+      kind.getMethod("handle", kind, handler).invoke(null, named, handles);
     } catch (ReflectiveOperationException | RuntimeException unavailable) {
       System.err.println("this Java cannot take SIG" + signal + ": " + unavailable);
     }

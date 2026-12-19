@@ -33,7 +33,7 @@ public final class Shared {
 
   /** The web request that started a run, so it can be sent again. */
   public static final class Request {
-    /** The request's method, for example `POST`. */
+    /** The request's method, for example {@code POST}. */
     public String method;
 
     /** The path of n8n's web address that took the request. */
@@ -58,7 +58,7 @@ public final class Shared {
     public Start() {}
   }
 
-  /** One node that ran: what it gave, or the error it ended with. `next` is the node that follows, if any. */
+  /** One node that ran: what it gave, or the error it ended with. {@code next} is the node that follows, if any. */
   public static final class Finished {
     /** The node's name. */
     public String node;
@@ -66,7 +66,7 @@ public final class Shared {
     /** What the node gave, as plain data. */
     public Object output;
 
-    /** The error the node ended with, its `name` and its `message`, or null. */
+    /** The error the node ended with, its {@code name} and its {@code message}, or null. */
     public Map<String, String> error;
 
     /** The node that follows, or null at the end of the run. */

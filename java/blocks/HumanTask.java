@@ -15,6 +15,9 @@ public abstract class HumanTask implements AsksAPerson {
   /** The open question, and the wait for its answer. */
   protected final Human human = new Human();
 
+  /** Make the part that asks a person, for the workflow that extends it. */
+  protected HumanTask() {}
+
   @Override
   public Map<String, Object> awaiting() {
     return human.awaiting();

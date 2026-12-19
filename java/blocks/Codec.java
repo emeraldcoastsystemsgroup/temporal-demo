@@ -218,7 +218,7 @@ public final class Codec implements PayloadCodec {
    * Make the demo's converter encrypt, error messages and stack traces included.
    *
    * @param codec What encrypts and decrypts the payloads.
-   * @return A converter for `Connect.connect` and `Runner.With`.
+   * @return A converter for {@code Connect.connect} and {@code Runner.With}.
    */
   public static DataConverter encryptedConverter(PayloadCodec codec) {
     return new CodecDataConverter(Connect.converter(), Collections.singletonList(codec), true);
@@ -227,9 +227,10 @@ public final class Codec implements PayloadCodec {
   /**
    * Encrypt or decrypt the payloads on standard input, one to a line in base64, and print each the same way.
    *
-   * <p>A payload that cannot be opened is answered with a line that begins with `!` and says why.
+   * <p>A payload that cannot be opened is answered with a line that begins with {@code !} and says why.
    *
-   * @param line `seal` or `open`, the variable that may hold the key, the key's file, and the key's name if it is not
+   * @param line {@code seal} or {@code open}, the variable that may hold the key, the key's file, and the key's name
+   * if it is not
    *     the demo's.
    * @throws IOException The payloads cannot be read.
    */

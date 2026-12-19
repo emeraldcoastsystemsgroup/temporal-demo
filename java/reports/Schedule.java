@@ -70,7 +70,7 @@ public final class Schedule {
    *
    * @param everySeconds The interval. Without one (null, or zero) the report runs every night at 02:00
    *     America/Chicago time.
-   * @return The schedule, for `ScheduleClient.createSchedule`.
+   * @return The schedule, for {@code ScheduleClient.createSchedule}.
    */
   public static io.temporal.client.schedules.Schedule define(Double everySeconds) {
     ScheduleSpec spec;
@@ -107,7 +107,7 @@ public final class Schedule {
   /**
    * Say in plain values what a schedule is, so that it can be read without a Temporal Service.
    *
-   * @param schedule A schedule, from `define`.
+   * @param schedule A schedule, from {@code define}.
    * @return When it runs, what happens to a run that is late or would overlap one that is still going, and which
    *     workflow it starts, under which id, on which task queue and with what input.
    */
@@ -230,8 +230,9 @@ public final class Schedule {
   /**
    * Create or delete the schedule from the command line.
    *
-   * @param line The command line: `create` or `delete`, `--every` with the seconds between runs, and `--show` to
-   *     print what `create` would make in place of making it.
+   * @param line The command line: {@code create} or {@code delete}, {@code --every} with the seconds between runs, and
+   * {@code --show} to
+   *     print what {@code create} would make in place of making it.
    */
   public static void main(String[] line) {
     List<String> steps = new ArrayList<>();
@@ -287,7 +288,7 @@ public final class Schedule {
     System.exit(0);
   }
 
-  /** Say what is wrong with the command line and end the program with status 2, as `argparse` does. */
+  /** Say what is wrong with the command line and end the program with status 2, as {@code argparse} does. */
   private static void refuse(String why) {
     System.err.println("error: " + why);
     System.exit(2);

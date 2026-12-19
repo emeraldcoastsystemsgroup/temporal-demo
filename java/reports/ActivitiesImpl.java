@@ -18,6 +18,9 @@ import reports.Shared.ReportRequest;
 
 /** What a Java worker on the reports task queue runs for each step. */
 public final class ActivitiesImpl implements Activities {
+  /** Make the steps, for a worker to register. */
+  public ActivitiesImpl() {}
+
   /**
    * {@inheritDoc}
    *
@@ -48,11 +51,12 @@ public final class ActivitiesImpl implements Activities {
   }
 
   /**
-   * Add up one amount of every entry, to whole cents, as Python's `round(sum(...), 2)` does.
+   * Add up one amount of every entry, to whole cents, as Python's {@code round(sum(...), 2)} does.
    *
    * @param entries The bank's entries, one for each order.
-   * @param name The amount to add up: `charged` or `refunded`. An entry without it counts as nothing.
-   * @return The sum. Of no entries it is the whole number 0, as in Python, and so travels as `0`, not `0.0`.
+   * @param name The amount to add up: {@code charged} or {@code refunded}. An entry without it counts as nothing.
+   * @return The sum. Of no entries it is the whole number 0, as in Python, and so travels as {@code 0}, not
+   * {@code 0.0}.
    */
   private static Object sum(List<Map<?, ?>> entries, String name) {
     if (entries.isEmpty()) {
@@ -71,7 +75,9 @@ public final class ActivitiesImpl implements Activities {
     return value instanceof Number ? ((Number) value).doubleValue() : Double.parseDouble(String.valueOf(value));
   }
 
-  /** Write a count the way Python writes the value it was sent: `2` for a whole number, `2.0` for any other. */
+  /**
+   * Write a count the way Python writes the value it was sent: {@code 2} for a whole number, {@code 2.0} for any other.
+   */
   private static String count(Object value) {
     boolean fraction = value instanceof Double || value instanceof Float;
     return fraction ? Numbers.repr(((Number) value).doubleValue()) : String.valueOf(value);

@@ -42,6 +42,9 @@ public final class ActivitiesImpl implements Activities {
   private static final DateTimeFormatter CLOCK = DateTimeFormatter.ofPattern("HH:mm:ss");
   private static final DateTimeFormatter TO_THE_SECOND = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss");
 
+  /** Make the steps, for a worker to register. */
+  public ActivitiesImpl() {}
+
   /** Print one line in the worker's terminal: time, order, step, what happened, and the attempt number. */
   private static void say(Order order, String text) {
     if (order.stepSeconds < QUIET_BELOW_SECONDS) {

@@ -12,6 +12,9 @@ import blocks.Policy;
 
 /** The statement's process: two steps, one after the other. */
 public final class StatementWorkflowImpl implements StatementWorkflow {
+  /** Make the workflow. The worker makes one for each run it carries out. */
+  public StatementWorkflowImpl() {}
+
   @Override
   public String run(Statement statement) {
     try {

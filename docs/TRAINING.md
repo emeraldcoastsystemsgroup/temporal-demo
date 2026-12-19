@@ -314,7 +314,7 @@ cd typescript/training && npm install && npm run build
 npm run worker                                         # terminal 2: the workflow in TypeScript, on the queue training-ts
 python -m training.start --spoiled 100 --typescript    # terminal 3, in the project's folder
 
-./bin/java build                                       # in the project's folder; needs a JDK, 11 or newer
+./bin/java build                                       # in the project's folder; needs a JDK, 17 or newer
 ./bin/java training.Worker                             # terminal 2: the workflow in Java, on the queue training-java
 python -m training.start --spoiled 100 --java          # terminal 3, in the project's folder
 ```

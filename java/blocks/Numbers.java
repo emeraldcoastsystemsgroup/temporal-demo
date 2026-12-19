@@ -18,9 +18,9 @@ public final class Numbers {
   private Numbers() {}
 
   /**
-   * Write an amount as Python's `f"{amount:,.2f}"` does: `1,234.50`.
+   * Write an amount as Python's {@code f"{amount:,.2f}"} does: {@code 1,234.50}.
    *
-   * <p>A number that lies exactly between two cents goes to the even one, as in Python. `String.format` goes up.
+   * <p>A number that lies exactly between two cents goes to the even one, as in Python. {@code String.format} goes up.
    *
    * @param amount The amount.
    * @return Its text, with commas between the thousands and two digits after the point.
@@ -30,7 +30,7 @@ public final class Numbers {
   }
 
   /**
-   * Write a number as Python's `f"{value:.{digits}f}"` does, or `f"{value:,.{digits}f}"` with commas.
+   * Write a number as Python's {@code f"{value:.{digits}f}"} does, or {@code f"{value:,.{digits}f}"} with commas.
    *
    * @param value The number.
    * @param digits How many digits come after the point.
@@ -56,17 +56,17 @@ public final class Numbers {
   }
 
   /**
-   * Write a number as Python's `f"{value:g}"` does: six digits that count, and no zeros at the end.
+   * Write a number as Python's {@code f"{value:g}"} does: six digits that count, and no zeros at the end.
    *
    * @param value The number.
-   * @return Its text: `30` for 30.0, `2.5` for 2.5.
+   * @return Its text: {@code 30} for 30.0, {@code 2.5} for 2.5.
    */
   public static String general(double value) {
     return significant(value, 6);
   }
 
   /**
-   * Write a number as Python's `f"{value:.{digits}g}"` does.
+   * Write a number as Python's {@code f"{value:.{digits}g}"} does.
    *
    * @param value The number.
    * @param digits How many digits count.
@@ -95,10 +95,10 @@ public final class Numbers {
   }
 
   /**
-   * Write a number as Python's `repr` and `str` do, which is how an f-string writes one that has no format.
+   * Write a number as Python's {@code repr} and {@code str} do, which is how an f-string writes one that has no format.
    *
    * @param value The number.
-   * @return Its shortest text that reads back as the same number: `50.0`, `0.1`, `1e+22`.
+   * @return Its shortest text that reads back as the same number: {@code 50.0}, {@code 0.1}, {@code 1e+22}.
    */
   public static String repr(double value) {
     if (Double.isNaN(value)) {
@@ -123,9 +123,9 @@ public final class Numbers {
   }
 
   /**
-   * Find the decimal number with the fewest digits that reads back as `value`, and of those the nearest to it.
+   * Find the decimal number with the fewest digits that reads back as {@code value}, and of those the nearest to it.
    *
-   * <p>Java 8's own `Double.toString` does not always find the shortest one.
+   * <p>Java 8's own {@code Double.toString} does not always find the shortest one.
    */
   private static BigDecimal shortest(double value) {
     BigDecimal exact = new BigDecimal(value);
@@ -148,7 +148,8 @@ public final class Numbers {
   }
 
   /**
-   * Add numbers as Python's `sum()` does from version 3.12: it keeps what each addition rounds away, and adds that
+   * Add numbers as Python's {@code sum()} does from version 3.12: it keeps what each addition rounds away, and adds
+   * that
    * at the end. A plain loop differs from it in the last digit for about one list in five.
    *
    * @param values The numbers.

@@ -59,7 +59,8 @@ public final class Start {
    *
    * @param client The connection to Temporal.
    * @param request The request to start.
-   * @param taskQueue The queue it is started on: `Shared.TASK_QUEUE` for Java's workers, `Shared.PYTHON_TASK_QUEUE`
+   * @param taskQueue The queue it is started on: {@code Shared.TASK_QUEUE} for Java's workers,
+   * {@code Shared.PYTHON_TASK_QUEUE}
    *     for Python's.
    * @return The started workflow.
    */

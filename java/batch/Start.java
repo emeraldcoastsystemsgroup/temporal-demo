@@ -30,7 +30,7 @@ public final class Start {
    *
    * @param count How many statements to send.
    * @param atOnce How many child workflows may be open at the same time.
-   * @return The request, ready for `startBatch`.
+   * @return The request, ready for {@code startBatch}.
    */
   public static BatchRequest makeBatch(int count, int atOnce) {
     return new BatchRequest("batch-" + LocalTime.now().format(CLOCK), count, atOnce);
@@ -41,7 +41,8 @@ public final class Start {
    *
    * @param client The connection to Temporal.
    * @param request The batch to send.
-   * @param taskQueue The queue it is started on: `Shared.TASK_QUEUE` for Java's workers, `Shared.PYTHON_TASK_QUEUE`
+   * @param taskQueue The queue it is started on: {@code Shared.TASK_QUEUE} for Java's workers,
+   * {@code Shared.PYTHON_TASK_QUEUE}
    *     for Python's.
    * @return The started parent workflow.
    */
@@ -75,7 +76,7 @@ public final class Start {
   }
 
   /**
-   * Write a result the way Python prints it: `{'failed': 0, 'failed_numbers': [], 'sent': 500}`.
+   * Write a result the way Python prints it: {@code {'failed': 0, 'failed_numbers': [], 'sent': 500}}.
    *
    * @param value A value that came as JSON: a dictionary, a list, a text, a number, true, false or nothing.
    * @return Its text.

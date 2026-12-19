@@ -27,7 +27,7 @@ public final class Shared {
 
   /**
    * Local files that stand in for outside systems. Not part of any workflow's state. Python's workers use the same
-   * folder; the variable `PURCHASE_STATE` names another one.
+   * folder; the variable {@code PURCHASE_STATE} names another one.
    */
   public static final Path STATE_DIR = Settings.state("purchase");
 
@@ -36,7 +36,7 @@ public final class Shared {
 
   private Shared() {}
 
-  /** One line of a request. It travels with the names the Python dataclass has: `unit_price`. */
+  /** One line of a request. It travels with the names the Python dataclass has: {@code unit_price}. */
   public static final class LineItem {
     /** What is asked for. */
     public String sku;
@@ -65,8 +65,8 @@ public final class Shared {
   }
 
   /**
-   * The workflow's input. It travels with the names the Python dataclass has: `request_id`, `step_seconds`,
-   * `approval_timeout_seconds`, `supplier_checks_needed`.
+   * The workflow's input. It travels with the names the Python dataclass has: {@code request_id}, {@code step_seconds},
+   * {@code approval_timeout_seconds}, {@code supplier_checks_needed}.
    */
   public static final class PurchaseRequest {
     /** The business key, also used as the workflow id. */
@@ -105,10 +105,12 @@ public final class Shared {
   }
 
   /**
-   * Round an amount to cents as Python's `round(amount, 2)` does, so a total is the same number in both languages.
+   * Round an amount to cents as Python's {@code round(amount, 2)} does, so a total is the same number in both
+   * languages.
    *
    * <p>Python rounds the number's exact value, and takes the even cent when it lies exactly between two: 0.125 is
-   * 0.12, and 2.675, which is a little less than it reads, is 2.67. `Math.round(amount * 100) / 100.0` gives 0.13.
+   * 0.12, and 2.675, which is a little less than it reads, is 2.67. {@code Math.round(amount * 100) / 100.0} gives
+   * 0.13.
    *
    * @param amount The amount in dollars.
    * @return The amount with two digits after the point.

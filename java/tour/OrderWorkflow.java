@@ -16,9 +16,10 @@ import tour.Shared.Order;
 /**
  * Charge, reserve, wait for approval if the order is large, ship, send a receipt; undo on a "no" or a cancel.
  *
- * <p>A person decides through the shared `decide` update (from `AsksAPerson`), or through the `approve` and `reject`
+ * <p>A person decides through the shared {@code decide} update (from {@code AsksAPerson}), or through the
+ * {@code approve} and {@code reject}
  * signals. A signal is about the whole order, so one that comes before the order asks is kept and answers the
- * question when it opens. The query `status` reads where the order is without changing anything.
+ * question when it opens. The query {@code status} reads where the order is without changing anything.
  */
 @WorkflowInterface
 public interface OrderWorkflow extends AsksAPerson {
@@ -31,7 +32,7 @@ public interface OrderWorkflow extends AsksAPerson {
   @WorkflowMethod(name = "OrderWorkflow")
   String run(Order order);
 
-  /** Accept a person's approval (the command-line route; the screen uses `decide`). */
+  /** Accept a person's approval (the command-line route; the screen uses {@code decide}). */
   @SignalMethod(name = "approve")
   void approve();
 

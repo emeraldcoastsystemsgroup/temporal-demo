@@ -42,7 +42,7 @@ public final class Work {
   }
 
   /**
-   * Wait `seconds` while heartbeating.
+   * Wait {@code seconds} while heartbeating.
    *
    * @param seconds How long the outside call is meant to take.
    */

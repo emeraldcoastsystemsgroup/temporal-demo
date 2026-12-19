@@ -14,6 +14,9 @@ import payroll.Shared.PayRun;
 
 /** The payment's process: two steps, one after the other. */
 public final class PayrollWorkflowImpl implements PayrollWorkflow {
+  /** Make the workflow. The worker makes one for each run it carries out. */
+  public PayrollWorkflowImpl() {}
+
   @Override
   public Map<String, Object> run(PayRun run) {
     try {

@@ -17,8 +17,9 @@ import purchase.Shared.PurchaseRequest;
 /**
  * Check every line, approve by policy or by a manager, order, and wait for the supplier to confirm.
  *
- * <p>A manager decides through the shared `decide` update, and a page reads the open question with the query
- * `awaiting` (both from `AsksAPerson`). The query `stage` reads where the request is without changing anything.
+ * <p>A manager decides through the shared {@code decide} update, and a page reads the open question with the query
+ * {@code awaiting} (both from {@code AsksAPerson}). The query {@code stage} reads where the request is without
+ * changing anything.
  */
 @WorkflowInterface
 public interface PurchaseWorkflow extends AsksAPerson {
@@ -26,8 +27,9 @@ public interface PurchaseWorkflow extends AsksAPerson {
    * Run the request to the end; return what happened.
    *
    * @param request The lines, the requester and the limits.
-   * @return How the request ended: `request`, `total` and `decision`, and for an approved one `po` and
-   *     `supplier_checks`.
+   * @return How the request ended: {@code request}, {@code total} and {@code decision}, and for an approved one
+   * {@code po} and
+   *     {@code supplier_checks}.
    */
   @WorkflowMethod(name = "PurchaseWorkflow")
   Map<String, Object> run(PurchaseRequest request);

@@ -36,6 +36,9 @@ import org.slf4j.Logger;
  * The children start in the same order, and as many are open at once, as in Python.
  */
 public final class BatchWorkflowImpl implements BatchWorkflow {
+  /** Make the workflow. The worker makes one for each run it carries out. */
+  public BatchWorkflowImpl() {}
+
   private static final Logger LOG = Workflow.getLogger(BatchWorkflowImpl.class);
   private static final String BATCH_PREFIX = "batch-";
 

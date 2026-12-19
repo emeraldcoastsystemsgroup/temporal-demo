@@ -85,6 +85,9 @@ public final class TrainingWorkflowImpl extends HumanTask implements TrainingWor
   private final WorkflowLock moving = Workflow.newWorkflowLock();
   private int moves;
 
+  /** Make the workflow. The worker makes one for each run it carries out. */
+  public TrainingWorkflowImpl() {}
+
   @Override
   public TrainingResult run(TrainingRequest request) {
     this.request = request;
@@ -356,7 +359,7 @@ public final class TrainingWorkflowImpl extends HumanTask implements TrainingWor
   }
 
   /**
-   * Make a step that a Python worker carries out, with the timeouts and retries of `python/blocks/policy.py`.
+   * Make a step that a Python worker carries out, with the timeouts and retries of {@code python/blocks/policy.py}.
    *
    * @param queue The task queue of the Python workers that have the step.
    * @param seconds How long one attempt is expected to take.

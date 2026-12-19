@@ -13,6 +13,9 @@ import reports.Shared.ReportRequest;
 
 /** The report's process. */
 public final class ReportWorkflowImpl implements ReportWorkflow {
+  /** Make the workflow. The worker makes one for each run it carries out. */
+  public ReportWorkflowImpl() {}
+
   @Override
   public String run(ReportRequest request) {
     try {

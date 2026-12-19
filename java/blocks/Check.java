@@ -32,7 +32,7 @@ public final class Check {
   /**
    * Do one of the three checks.
    *
-   * @param line `numbers`, `totals`, or `count` with a file and how often to add one.
+   * @param line {@code numbers}, {@code totals}, or {@code count} with a file and how often to add one.
    * @throws IOException The numbers cannot be read.
    * @throws InterruptedException The count was cut off.
    */
@@ -74,7 +74,9 @@ public final class Check {
     return Double.longBitsToDouble(Long.parseUnsignedLong(bits, 16));
   }
 
-  /** Add one to the file's `n` and to its `java`, `times` times in all, from several threads at once. */
+  /**
+   * Add one to the file's {@code n} and to its {@code java}, {@code times} times in all, from several threads at once.
+   */
   private static void count(Path file, int times) throws InterruptedException {
     ExecutorService threads = Executors.newFixedThreadPool(THREADS);
     for (int thread = 0; thread < THREADS; thread++) {

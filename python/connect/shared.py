@@ -12,7 +12,7 @@ from typing import Any
 
 from temporalio import workflow
 
-from blocks.policy import STEP_RETRY
+from blocks.policy import STEP_RETRY, STEPS_QUEUE
 
 
 @dataclass
@@ -54,6 +54,9 @@ async def use(
 ) -> Any:
     """Carry out one operation of a product as a step of the workflow.
 
+    The step is asked for on the run's own task queue, or on the one its memo names, as every other step is
+    (``blocks.policy.STEPS_QUEUE``).
+
     Args:
         operation: The product and its operation, such as ``gitea.issueCreateComment``.
         summary: The step's label in the Web UI.
@@ -69,6 +72,7 @@ async def use(
     return await workflow.execute_activity(
         operation,
         Call(arguments or {}, body, keep or [], once, repeatable),
+        task_queue=workflow.memo_value(STEPS_QUEUE, default=None, type_hint=str),
         start_to_close_timeout=timedelta(seconds=30),
         retry_policy=STEP_RETRY,
         summary=summary,

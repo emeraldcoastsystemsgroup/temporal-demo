@@ -21,7 +21,7 @@ public final class Args {
   /**
    * Start with no options.
    *
-   * @param description What the program does, for `--help`.
+   * @param description What the program does, for {@code --help}.
    */
   public Args(String description) {
     this.description = description;
@@ -30,9 +30,9 @@ public final class Args {
   /**
    * Declare an option that takes a value.
    *
-   * @param name Its name with the dashes, for example `--name`.
+   * @param name Its name with the dashes, for example {@code --name}.
    * @param fallback Its value when it is not given. May be null.
-   * @param help What it does, for `--help`.
+   * @param help What it does, for {@code --help}.
    * @return These options, to declare the next one.
    */
   public Args option(String name, String fallback, String help) {
@@ -44,8 +44,8 @@ public final class Args {
   /**
    * Declare an option that is given or not, without a value.
    *
-   * @param name Its name with the dashes, for example `--no-wait`.
-   * @param help What it does, for `--help`.
+   * @param name Its name with the dashes, for example {@code --no-wait}.
+   * @param help What it does, for {@code --help}.
    * @return These options, to declare the next one.
    */
   public Args flag(String name, String help) {
@@ -56,8 +56,9 @@ public final class Args {
   }
 
   /**
-   * Read the command line. On `--help` it prints the options and ends the program; on an option it does not know, or
-   * one without its value, it says so and ends the program with status 2, as `argparse` does.
+   * Read the command line. On {@code --help} it prints the options and ends the program; on an option it does not
+   * know, or
+   * one without its value, it says so and ends the program with status 2, as {@code argparse} does.
    *
    * @param line The words of the command line.
    * @return These options, with the values that were given.

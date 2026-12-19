@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Run one of the demo's Java programs, or build them all.
 #
-#   ./bin/java build                 compile java/ into java/build/install/ (needs a JDK, 11 or newer)
+#   ./bin/java build                 compile java/ into java/build/install/ (needs a JDK, 17 or newer)
+#   ./bin/java docs                  write the documentation into java/build/docs/javadoc/ and check every comment
 #   ./bin/java tour.Worker           run a program: the class with its main, then its options
 #   ./bin/java tour.Start --amount 5000
 #   ./bin/java blocks.Contract       list what the Java offers Temporal
@@ -21,6 +22,10 @@ find_jdk() {
   for candidate in "${JAVA_HOME:-}" "$(dirname "$(dirname "$(readlink -f "$(command -v javac || true)" || true)")")" \
     "$HOME"/.local/opt/jdk-*; do
     if [ -n "$candidate" ] && [ -x "$candidate/bin/javac" ]; then
+      # Gradle 9 runs on Java 17 and later only. "javac 21.0.5" or "javac 1.8.0_402": the number before the first dot.
+      local major
+      major="$("$candidate/bin/javac" -version 2>&1 | sed -E 's/^javac ([0-9]+).*/\1/')"
+      [ "$major" -ge 17 ] 2>/dev/null || continue
       echo "$candidate"
       return
     fi
@@ -30,11 +35,20 @@ find_jdk() {
 if [ "${1:-}" = build ]; then
   jdk="$(find_jdk)"
   if [ -z "$jdk" ]; then
-    echo "The build needs a JDK (11 or newer): none is named by JAVA_HOME, on the PATH or in ~/.local/opt/." >&2
+    echo "The build needs a JDK (17 or newer): none is named by JAVA_HOME, on the PATH or in ~/.local/opt/." >&2
     exit 1
   fi
   cd "$here/java"
   JAVA_HOME="$jdk" exec ./gradlew --no-daemon --quiet installDist
+fi
+
+if [ "${1:-}" = docs ]; then
+  jdk="$(find_jdk)"
+  [ -n "$jdk" ] || { echo "The documentation needs a JDK (17 or newer)." >&2; exit 1; }
+  cd "$here/java"
+  JAVA_HOME="$jdk" ./gradlew --no-daemon --quiet javadoc
+  echo "Open java/build/docs/javadoc/index.html"
+  exit
 fi
 
 if [ "${1:-}" = can-build ]; then
@@ -47,7 +61,7 @@ if [ ! -d "$libraries" ]; then
   exit 1
 fi
 if [ $# -eq 0 ]; then
-  sed -n '2,8p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'
   exit 2
 fi
 export TEMPORAL_DEMO_ROOT="$here"

@@ -22,6 +22,8 @@ dependencies {
     implementation 'io.temporal:temporal-sdk:1.42.0'
     // Reads TEMPORAL_ADDRESS, TEMPORAL_NAMESPACE, TEMPORAL_API_KEY and a temporal.toml profile, as the Python SDK does.
     implementation 'io.temporal:temporal-envconfig:1.42.0'
+    // Reads python/agent/providers.toml. The same version as the Jackson that the SDK brings.
+    implementation 'com.fasterxml.jackson.dataformat:jackson-dataformat-toml:2.15.4'
     // The SDK logs through SLF4J. This sends its lines to the console.
     runtimeOnly 'org.slf4j:slf4j-simple:2.0.17'
 }
@@ -31,7 +33,7 @@ sourceSets {
     main {
         java {
             srcDirs = ['.']
-            exclude 'build/**', '.gradle/**'
+            exclude 'build/**', '.gradle/**', 'bin/**', 'gradle/**'
         }
         resources {
             srcDirs = []
@@ -49,4 +51,16 @@ tasks.withType(JavaCompile).configureEach {
 
 application {
     mainClass = 'blocks.Runner'
+}
+
+// `gradle javadoc` writes the documentation into build/docs/javadoc/ and checks every comment as it goes: a public
+// class, method or field without one, a parameter or a return value not described, a link that leads nowhere, or HTML
+// that is not well formed stops it, as a warning stops the compiler.
+tasks.withType(Javadoc).configureEach {
+    options.encoding = 'UTF-8'
+    options.addStringOption('-release', '8')
+    options.addBooleanOption('Xdoclint:all', true)
+    options.addBooleanOption('Werror', true)
+    options.windowTitle = 'The Temporal demo in Java'
+    options.docTitle = 'The Temporal demo in Java: the same workflows, steps and workers as python/'
 }

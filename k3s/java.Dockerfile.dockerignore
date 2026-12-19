@@ -1,0 +1,9 @@
+# Only what the Java image needs: Gradle and the Java files. A build on this computer left java/build behind.
+*
+!java/gradlew
+!java/settings.gradle
+!java/build.gradle
+!java/gradle/**
+!java/**/*.java
+java/build
+java/.gradle

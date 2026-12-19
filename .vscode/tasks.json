@@ -1,0 +1,27 @@
+{
+  // Ctrl+Shift+B builds the Java (the default build task). The Gradle view in the side bar has the same and every other
+  // Gradle task on a right click: java > Tasks > build > installDist.
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Build the Java",
+      "type": "shell",
+      "command": "./bin/java build",
+      "group": { "kind": "build", "isDefault": true },
+      "problemMatcher": "$javac",
+      "presentation": { "reveal": "always", "clear": true }
+    },
+    {
+      "label": "Check the Java against the Python",
+      "type": "shell",
+      "command": ".venv/bin/python -m tools.languages",
+      "problemMatcher": []
+    },
+    {
+      "label": "The Java's documentation (javadoc)",
+      "type": "shell",
+      "command": "./bin/java docs",
+      "problemMatcher": "$javac"
+    }
+  ]
+}

@@ -18,7 +18,7 @@ only in Temporal, and one can stand in for the other:
 
 ## Run it in Java
 
-The Java programs run on any Java from 8 on. Building them needs a JDK, 11 or newer; Gradle comes with the
+The Java programs run on any Java from 8 on. Building them needs a JDK, 17 or newer (Gradle 9 runs on no older one); Gradle comes with the
 repository's `java/gradlew`, which fetches it the first time.
 
 ```bash
@@ -69,11 +69,11 @@ The Java workers the pages start take at most `JAVA_MEMORY` of memory each (`384
 
 | Feature | Workflows | Steps | Python | Java |
 | --- | --- | --- | --- | --- |
-| `agent` | `CheckModelsWorkflow`, `CompareWorkflow`, `ConversationWorkflow`, `PostWorkflow` | 12 | yes | not yet |
+| `agent` | `CheckModelsWorkflow`, `CompareWorkflow`, `ConversationWorkflow`, `PostWorkflow` | 12 | yes | 4 workflows, 12 steps |
 | `batch` | `BatchWorkflow`, `StatementWorkflow` | 2 | yes | 2 workflows, 2 steps |
-| `business` | `OnboardingWorkflow`, `OrderToCashWorkflow`, `SubscriptionWorkflow` | 12 | yes | not yet |
+| `business` | `OnboardingWorkflow`, `OrderToCashWorkflow`, `SubscriptionWorkflow` | 12 | yes | 3 workflows, 12 steps |
 | `busy` | `JobWorkflow`, `QuoteWorkflow` | 2 | yes | 2 workflows, 2 steps |
-| `live` | `IncidentWorkflow`, `LiveOrderWorkflow`, `ReleaseWorkflow` | 9 | yes | not yet |
+| `live` | `IncidentWorkflow`, `LiveOrderWorkflow`, `ReleaseWorkflow` | 9 | yes | 3 workflows, 9 steps |
 | `n8n` | `N8nWorkflow` | 2 | yes | 1 workflow, 2 steps |
 | `payroll` | `PayrollWorkflow` | 2 | yes | 1 workflow, 2 steps |
 | `pipeline` | `FiveStepProcess` | 5 | yes | 1 workflow, 5 steps |
@@ -81,7 +81,7 @@ The Java workers the pages start take at most `JAVA_MEMORY` of memory each (`384
 | `releases` | `InvoiceWorkflow` | 3 | yes | 1 workflow, 3 steps |
 | `reports` | `ReportWorkflow` | 2 | yes | 1 workflow, 2 steps |
 | `script` | `ScriptWorkflow` | 1 | yes | 1 workflow, 1 step |
-| `tickets` | `SweepWorkflow`, `TicketWorkflow` | 1 | yes | not yet |
+| `tickets` | `SweepWorkflow`, `TicketWorkflow` | 1 | yes | 2 workflows, 1 step |
 | `tour` | `OrderWorkflow` | 6 | yes | 1 workflow, 6 steps |
 | `training` | `TrainingWorkflow` | 4 | yes | 1 workflow, its steps stay in Python |
 
@@ -142,9 +142,19 @@ each is handled in one shared place.
 | Encrypted values | The failure's text is encrypted too | Only when asked | `CodecDataConverter(converter, codecs, true)`; `java/blocks/Codec.java` reads and writes what `python/blocks/codec.py` does, byte for byte |
 | A patch of running code | `workflow.patched("early-discount")` writes the marker `core_patch` | `Workflow.getVersion(...)` writes the marker `Version` | Not made the same: each language replays the histories it wrote (`java/releases/Check.java`) |
 | Replaying a history | The replayer is in the SDK | `WorkflowReplayer` is in a testing library | `Worker.replayWorkflowExecution` on a worker that is never started |
-| A socket file | Any HTTP client | Java 8 cannot open one | gRPC's own copy of Netty (`java/busy/SocketHttp.java`); on Linux only |
+| A socket file | Any HTTP client | Java 8 cannot open one | gRPC's own copy of Netty (`java/blocks/SocketHttp.java`); on Linux only |
 | A script's steps | A decorator; the label is the docstring | No decorators, no comments at run time | An interface and a proxy; the label is the method's name in words (`java/script/Attach.java`) |
 | A command line that is wrong | `usage:` and `error: …`, status 2 | `error: …`, status 2 | The same words after `error:` |
+| A request that gets no answer | `httpx` sends it once | `HttpURLConnection` sends a POST a second time by itself | `sun.net.http.retryPost=false` in `java/business/Systems.java`; a test counts the requests |
+| A network failure's words | `httpx`'s: `All connection attempts failed`, `ReadTimeout` | Java's exception names | `Systems.problem` writes `httpx`'s words |
+| A wait with a time limit whose condition already holds | `wait_condition` returns at once | `Workflow.await(duration, …)` still records a timer | Java looks first and waits only when it must (`java/tickets/TicketWorkflowImpl.java`) |
+| A retry delay of zero from a service | Left out, so the usual delay applies | Sent, so Temporal retries at once | `java/connect/Call.java` leaves a zero delay out |
+| Which line runs now (the Live code page) | The paused coroutine's frame, a line of the `.py` file | The workflow thread's stack, a line of the `Impl.java` file | The same query, `code_line`; the page shows Python's source, so it keeps the Live code programs in Python for now |
+| Starting afresh (continue-as-new) | The next run keeps the memo | The next run starts with no memo | `ContinueAsNewOptions.setMemo` passes `steps_queue` and the title on (`java/agent/ConversationWorkflowImpl.java`) |
+| A schedule's run time limits that are not set | None is sent | `0s` is sent, which the service reads as no limit | Not made the same; `tests/test_agent_languages.py` reads `0s` as none |
+| Ids of steps and timers in a history | 1, 2, 3, in order | Ids the SDK makes, which code cannot set | Not made the same: Java cannot replay `tests/histories/agent-*.json`, and the test checks where it stops |
+| Reading a history file | `WorkflowHistory.from_json` | `WorkflowExecutionHistory.fromJson` needs a JSON library that is not on the classpath | Protobuf's `JsonFormat` reads it (`java/agent/Check.java`) |
+| Two warnings on the worker's console | Not given | A stopped worker logs a cancelled wait with its stack trace; the test server takes no worker heartbeats | `java/blocks/Connect.java` cuts both loggers to errors |
 
 Two habits of the SDK's test server matter to the tests in Java. With automatic time skipping its clock can end years
 further on than a run needed, and once it is about 292 years ahead a Java worker stops taking steps

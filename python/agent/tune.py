@@ -38,7 +38,7 @@ from temporalio.common import WorkflowIDConflictPolicy
 from temporalio.exceptions import ChildWorkflowError
 from temporalio.service import RPCError, RPCStatusCode
 
-from blocks.policy import step_options
+from blocks.policy import STEPS_QUEUE, step_options
 from tour.shared import connect
 
 with workflow.unsafe.imports_passed_through():
@@ -109,6 +109,8 @@ class CheckModelsWorkflow:
             report.why.append("The default model has no recorded turn to compare the others on.")
             return report
         better: list[tuple[float, DefaultChoice]] = []
+        # A child has a memo of its own: tell it too where this run's steps are asked for (``blocks.policy``).
+        elsewhere = workflow.memo_value(STEPS_QUEUE, default=None, type_hint=str)
         for model in allowed:
             if model == report.model:
                 continue
@@ -117,6 +119,7 @@ class CheckModelsWorkflow:
                     CompareWorkflow.run,
                     Comparison(model, turns=turns, times=request.times),
                     id=f"{workflow.info().workflow_id}-{len(report.why) + 1}",
+                    memo={STEPS_QUEUE: elsewhere} if elsewhere else None,
                 )
             except ChildWorkflowError as error:
                 report.why.append(f"{model} could not be compared: {error.cause or error}")

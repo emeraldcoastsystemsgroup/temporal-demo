@@ -18,6 +18,9 @@ import releases.Shared.Invoice;
 
 /** The same workflow type as version 1: callers do not change. */
 public final class V2 implements InvoiceWorkflow {
+  /** Make the workflow. The worker makes one for each run it carries out. */
+  public V2() {}
+
   @Override
   @WorkflowVersioningBehavior(VersioningBehavior.PINNED)
   public String run(Invoice invoice) {

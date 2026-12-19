@@ -13,6 +13,9 @@ import java.util.Deque;
 public final class Undo {
   private final Deque<Runnable> steps = new ArrayDeque<>();
 
+  /** Make one for a run of a workflow, with nothing to undo yet. */
+  public Undo() {}
+
   /**
    * Remember how to take back the step that is about to start.
    *

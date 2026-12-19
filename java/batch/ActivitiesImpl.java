@@ -16,6 +16,9 @@ import java.util.Map;
 
 /** What a Java worker on the statements task queue runs for each step. */
 public final class ActivitiesImpl implements Activities {
+  /** Make the steps, for a worker to register. */
+  public ActivitiesImpl() {}
+
   @Override
   public String renderStatement(Statement statement) {
     Work.work(statement.stepSeconds);
@@ -54,7 +57,7 @@ public final class ActivitiesImpl implements Activities {
    * Count what the mail service received for one batch: requests, and distinct statements sent.
    *
    * @param batchId The batch to count.
-   * @return The number of requests under `requests`, and of distinct statements sent under `sent`.
+   * @return The number of requests under {@code requests}, and of distinct statements sent under {@code sent}.
    */
   public static Map<String, Integer> mailbox(String batchId) {
     Map<String, Object> batch = batch(Store.read(Shared.MAILBOX), batchId);

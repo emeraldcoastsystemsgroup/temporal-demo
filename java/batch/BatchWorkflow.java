@@ -25,16 +25,17 @@ public interface BatchWorkflow {
    * Run the batch to the end; return how many were sent and which failed.
    *
    * @param request How many statements to send, and how many at once.
-   * @return How many were sent, how many failed, and the numbers of those that failed, under `sent`, `failed` and
-   *     `failed_numbers`.
+   * @return How many were sent, how many failed, and the numbers of those that failed, under {@code sent},
+   * {@code failed} and
+   *     {@code failed_numbers}.
    */
   @WorkflowMethod(name = "BatchWorkflow")
   Map<String, Object> run(BatchRequest request);
 
   /**
-   * How far the batch is: `done` counts the statements that ended, sent or failed.
+   * How far the batch is: {@code done} counts the statements that ended, sent or failed.
    *
-   * @return The counts under `started`, `done`, `sent`, `failed` and `total`.
+   * @return The counts under {@code started}, {@code done}, {@code sent}, {@code failed} and {@code total}.
    */
   @QueryMethod(name = "progress")
   Map<String, Integer> progress();

@@ -27,10 +27,19 @@
         <header><h2>Processes</h2></header>
         <div class="body"><process-list limit="30"></process-list></div>
       </section>
-      <section class="panel">
-        <header><h2>Process</h2></header>
-        <div class="body"><process-view></process-view></div>
-      </section>
+      <div class="stack">
+        <section class="panel">
+          <header>
+            <h2>Where it is</h2>
+            <span class="small muted">the whole process; the colour says how this run went in each step</span>
+          </header>
+          <div class="body"><process-map></process-map></div>
+        </section>
+        <section class="panel">
+          <header><h2>Process</h2></header>
+          <div class="body"><process-view></process-view></div>
+        </section>
+      </div>
     </main>
   </body>
 </html>

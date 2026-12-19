@@ -1402,3 +1402,170 @@ run-chart details {
   margin-top: 4px;
   overflow: auto;
 }
+
+/* <process-map>: a business process as boxes, coloured by how the watched run went in each. */
+process-map {
+  display: block;
+}
+process-map .map-title {
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+process-map .map-grid {
+  display: grid;
+  gap: 10px 16px;
+  align-items: stretch;
+  overflow-x: auto;
+  padding-bottom: 4px;
+}
+process-map .map-lane {
+  grid-column: 1;
+  align-self: center;
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+process-map .map-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  position: relative;
+}
+/* The way along the first row: an arrow from each step to the next. */
+process-map .map-cell.onward::after {
+  content: "→";
+  position: absolute;
+  right: -15px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--faint);
+}
+process-map .map-box {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-left-width: 4px;
+  border-radius: var(--radius);
+  background: var(--surface);
+  min-height: 52px;
+}
+process-map .map-kind {
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+process-map .map-name {
+  font-size: 12.5px;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+process-map .map-state {
+  font-size: 11px;
+  color: var(--muted);
+}
+process-map .map-box.done {
+  border-color: var(--ok);
+  background: var(--ok-soft);
+}
+process-map .map-box.here {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  box-shadow: 0 0 0 2px var(--accent);
+  animation: map-here 1.6s ease-in-out infinite;
+}
+process-map .map-box.paused {
+  border-color: var(--wait);
+  background: var(--wait-soft);
+  box-shadow: 0 0 0 2px var(--wait);
+}
+process-map .map-box.retrying {
+  border-color: var(--warn);
+  background: var(--warn-soft);
+  box-shadow: 0 0 0 2px var(--warn);
+}
+process-map .map-box.failed {
+  border-color: var(--bad);
+  background: var(--bad-soft);
+  box-shadow: 0 0 0 2px var(--bad);
+}
+process-map .map-box.stopped {
+  border-color: var(--ink);
+  background: var(--line-soft);
+}
+process-map .map-box.ahead {
+  border-style: solid;
+  color: var(--muted);
+}
+process-map .map-box.skipped {
+  border-style: dashed;
+  color: var(--faint);
+  background: transparent;
+}
+process-map .map-box.here .map-state,
+process-map .map-box.paused .map-state,
+process-map .map-box.retrying .map-state,
+process-map .map-box.failed .map-state {
+  color: var(--ink);
+  font-weight: 600;
+}
+process-map .map-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin-top: 10px;
+  font-size: 12px;
+  color: var(--muted);
+}
+process-map .map-key {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+process-map .map-swatch {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  border: 1px solid var(--line);
+}
+process-map .map-swatch.done {
+  background: var(--ok);
+}
+process-map .map-swatch.here {
+  background: var(--accent);
+}
+process-map .map-swatch.paused {
+  background: var(--wait);
+}
+process-map .map-swatch.retrying {
+  background: var(--warn);
+}
+process-map .map-swatch.failed {
+  background: var(--bad);
+}
+process-map .map-swatch.stopped {
+  background: var(--ink);
+}
+process-map .map-swatch.ahead {
+  background: var(--surface);
+}
+process-map .map-swatch.skipped {
+  background: transparent;
+  border-style: dashed;
+}
+@keyframes map-here {
+  50% {
+    box-shadow: 0 0 0 4px var(--accent-soft);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  process-map .map-box.here {
+    animation: none;
+  }
+}
+/* A panel whose content has nothing to show hides with it, whatever display the panel has. */
+.panel[hidden],
+process-map[hidden] {
+  display: none;
+}

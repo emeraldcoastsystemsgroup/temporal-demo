@@ -30,8 +30,8 @@ public final class Start {
    *
    * @param client The connection to Temporal.
    * @param customer The customer's name.
-   * @param taskQueue The queue it is started on: `FiveStepProcess.TASK_QUEUE` for Java's worker,
-   *     `FiveStepProcess.PYTHON_TASK_QUEUE` for Python's.
+   * @param taskQueue The queue it is started on: {@code FiveStepProcess.TASK_QUEUE} for Java's worker,
+   *     {@code FiveStepProcess.PYTHON_TASK_QUEUE} for Python's.
    * @return The final record.
    */
   public static Map<String, Object> runContract(WorkflowClient client, String customer, String taskQueue) {
@@ -45,7 +45,7 @@ public final class Start {
   /**
    * Run one contract from the command line and print the final record.
    *
-   * @param line The command line: the customer's name, `acme` when there is none.
+   * @param line The command line: the customer's name, {@code acme} when there is none.
    */
   public static void main(String[] line) {
     String customer = line.length > 0 ? line[0] : "acme";
@@ -55,7 +55,7 @@ public final class Start {
 
   /**
    * Write a value the way Python prints it, so the record reads the same from both start programs:
-   * `{'customer': 'acme', 'credit_score': 720, 'price': 1200.0, 'sent': True}`.
+   * {@code {'customer': 'acme', 'credit_score': 720, 'price': 1200.0, 'sent': True}}.
    *
    * @param value A record, a list, a text, a number, true or false, or null.
    * @return Its text.

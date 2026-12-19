@@ -10,6 +10,7 @@
 package busy;
 
 import blocks.Policy;
+import blocks.SocketHttp;
 import busy.Shared.Job;
 import busy.Shared.Quote;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -35,6 +36,9 @@ public final class ActivitiesImpl {
 
   /** What a worker for jobs runs. */
   public static final class Jobs implements Activities.Jobs {
+    /** Make the steps, for a worker to register. */
+    public Jobs() {}
+
     @Override
     public String doJob(Job job) {
       try {
@@ -49,17 +53,22 @@ public final class ActivitiesImpl {
 
   /** What a worker for prices runs. */
   public static final class Quotes implements Activities.Quotes {
+    /** Make the steps, for a worker to register. */
+    public Quotes() {}
+
     /**
      * {@inheritDoc}
      *
-     * <p>A refusal carries `Retry-After`. The step passes it on as the time of its next attempt, so the retry comes
+     * <p>A refusal carries {@code Retry-After}. The step passes it on as the time of its next attempt, so the retry
+     * comes
      * when the partner said, whatever the retry rule of the workflow says.
      */
     @Override
     public double askPartner(Quote quote) {
       SocketHttp.Answer answer;
       try {
-        String wanted = JSON.writeValueAsString(Collections.singletonMap("reference", quote.batch + "-" + quote.number));
+        String reference = quote.batch + "-" + quote.number;
+        String wanted = JSON.writeValueAsString(Collections.singletonMap("reference", reference));
         answer = SocketHttp.post(Shared.partner(), "partner", "/quotes", wanted);
       } catch (ConnectException nobody) {
         throw ApplicationFailure.newFailure(nobody.getMessage(), "ConnectError"); // the names `httpx` has for these

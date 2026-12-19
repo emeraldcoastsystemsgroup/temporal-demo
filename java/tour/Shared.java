@@ -46,7 +46,7 @@ public final class Shared {
 
   /**
    * The workflow's input. Temporal stores it as JSON in the first event of the workflow's history, with the names
-   * the Python dataclass has: `order_id`, `step_seconds`, `approval_timeout_seconds`.
+   * the Python dataclass has: {@code order_id}, {@code step_seconds}, {@code approval_timeout_seconds}.
    */
   public static final class Order {
     /** The business key. Also used as the workflow id and as the bank's idempotency key. */
@@ -86,7 +86,7 @@ public final class Shared {
    *
    * <p>The workflow id is the business key, so two starters must never hand out the same number.
    *
-   * @return The id, for example `order-1001`.
+   * @return The id, for example {@code order-1001}.
    */
   public static String nextOrderId() {
     return Store.locked(

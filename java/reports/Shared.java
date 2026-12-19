@@ -17,14 +17,15 @@ public final class Shared {
   public static final String TASK_QUEUE = PYTHON_TASK_QUEUE + Runner.LANGUAGE;
 
   /**
-   * The name of the schedule that starts reports on the Java queue. There is only one: `Schedule.create` replaces
+   * The name of the schedule that starts reports on the Java queue. There is only one: {@code Schedule.create} replaces
    * it, so reports never run twice. It is Python's name with the language at its end, so the two can exist at once.
    */
   public static final String SCHEDULE_ID = "nightly-report" + Runner.LANGUAGE;
 
   /**
    * Each run's workflow id starts with this; the service adds the time the run was due. Python's schedule starts its
-   * runs as `report-<time>`: with the language in the name, two schedules that are due at the same moment do not ask
+   * runs as {@code report-<time>}: with the language in the name, two schedules that are due at the same moment do not
+   * ask
    * for the same workflow id.
    */
   public static final String WORKFLOW_ID = "report" + Runner.LANGUAGE;

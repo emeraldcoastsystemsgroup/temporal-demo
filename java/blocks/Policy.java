@@ -36,14 +36,14 @@ public final class Policy {
    *
    * <p>A run without it asks on its own task queue, where the worker of its own language has the steps. A test, or a
    * person who wants the workflow of one language with the steps of another, starts the run with this in its memo.
-   * `blocks/policy.py` reads the same name.
+   * {@code blocks/policy.py} reads the same name.
    */
   public static final String STEPS_QUEUE = "steps_queue";
 
   private Policy() {}
 
   /**
-   * Make the options for a step expected to take `seconds`.
+   * Make the options for a step expected to take {@code seconds}.
    *
    * @param seconds How long one attempt of the step is expected to take.
    * @param summary The step's label in the history: the Temporal Web UI and the watch screen show it. May be null.

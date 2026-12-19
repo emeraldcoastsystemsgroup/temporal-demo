@@ -3,6 +3,7 @@
  * @author Roger Murphy <roger.murphy@emeraldcoastsystemsgroup.com>
  * @version 1.0.0
  */
+import "../components/process-map.js";
 import "../components/page-nav.js";
 import "../components/process-view.js";
 import "../components/process-list.js";

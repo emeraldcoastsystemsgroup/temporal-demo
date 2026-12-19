@@ -20,7 +20,7 @@ public final class Shared {
 
   /**
    * Local files that stand in for outside systems. Not part of any workflow's state. Python's workers use the same;
-   * the variable `BATCH_STATE` names another folder.
+   * the variable {@code BATCH_STATE} names another folder.
    */
   public static final Path STATE_DIR = Settings.state("batch");
 

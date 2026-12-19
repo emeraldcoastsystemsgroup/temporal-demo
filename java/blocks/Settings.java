@@ -21,7 +21,7 @@ import java.util.Map;
 
 /** The project's folder, the folders of the stand-in systems, and the settings. */
 public final class Settings {
-  /** The project's folder: the one that holds `python/`, `java/` and `.env`. */
+  /** The project's folder: the one that holds {@code python/}, {@code java/} and {@code .env}. */
   public static final Path ROOT = root();
 
   private Settings() {}
@@ -30,8 +30,9 @@ public final class Settings {
    * Find the folder where a feature's stand-in systems keep their files. The Python and the Java workers of a feature
    * use the same one, so a bank's ledger is one ledger whichever language charged.
    *
-   * @param feature The feature's folder name, for example `tour`.
-   * @return The folder named by the variable `TOUR_STATE`, else the feature's `state` folder in `python/`.
+   * @param feature The feature's folder name, for example {@code tour}.
+   * @return The folder named by the variable {@code TOUR_STATE}, else the feature's {@code state} folder in
+   * {@code python/}.
    */
   public static Path state(String feature) {
     String named = System.getenv(feature.toUpperCase(Locale.ROOT) + "_STATE");
@@ -56,13 +57,16 @@ public final class Settings {
     return value == null || value.isEmpty() ? fallback : value;
   }
 
-  /** Find the settings file. `ENV_FILE` names another one. */
+  /** Find the settings file. {@code ENV_FILE} names another one. */
   private static Path envFile() {
     String named = System.getenv("ENV_FILE");
     return named != null && !named.isEmpty() ? Paths.get(named) : ROOT.resolve(".env");
   }
 
-  /** Read the file's `NAME=value` lines. A value may stand in quotes; a line that starts with `#` is a comment. */
+  /**
+   * Read the file's {@code NAME=value} lines. A value may stand in quotes; a line that starts with {@code #} is a
+   * comment.
+   */
   private static Map<String, String> file() {
     Map<String, String> values = new LinkedHashMap<>();
     Path path = envFile();
@@ -97,7 +101,9 @@ public final class Settings {
     return comment < 0 ? value : value.substring(0, comment).trim();
   }
 
-  /** Find the project's folder: `TEMPORAL_DEMO_ROOT`, else the folder above this class that holds pyproject.toml. */
+  /**
+   * Find the project's folder: {@code TEMPORAL_DEMO_ROOT}, else the folder above this class that holds pyproject.toml.
+   */
   private static Path root() {
     String named = System.getenv("TEMPORAL_DEMO_ROOT");
     if (named != null && !named.isEmpty()) {

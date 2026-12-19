@@ -26,6 +26,20 @@
   "[css]": { "editor.defaultFormatter": "esbenp.prettier-vscode" },
   "editor.rulers": [120],
 
+  // Java: the one Gradle project in java/ (completions, go to definition, find references, the Java Projects view,
+  // and the Gradle view's tasks on a right click). The JDK is a setting of your own: java.jdt.ls.java.home, a JDK 21,
+  // because the language server needs one; the code is still built for Java 8. Each limit keeps memory for the rest.
+  "java.server.launchMode": "Standard",
+  "java.import.gradle.enabled": true,
+  "gradle.autoDetect": "on",
+  "java.import.gradle.wrapper.enabled": true,
+  "java.import.gradle.jvmArguments": "-Xmx512m",
+  "java.configuration.updateBuildConfiguration": "automatic",
+  "java.jdt.ls.vmargs": "-Xmx1G -XX:+UseG1GC -XX:+UseStringDeduplication",
+  "java.import.exclusions": ["**/node_modules/**", "**/.venv/**", "**/build/**", "**/.gradle/**"],
+  "gradle.nestedProjects": ["java"],
+  "[java]": { "editor.tabSize": 2, "editor.insertSpaces": true },
+
   // The file list shows the project's own code. .venv is the downloaded libraries; nothing of ours is in it.
   "files.exclude": {
     ".venv": true,
@@ -33,6 +47,9 @@
     "**/.mypy_cache": true,
     "**/.pytest_cache": true,
     "**/.ruff_cache": true,
-    "**/*.egg-info": true
+    "**/*.egg-info": true,
+    "java/build": true,
+    "java/.gradle": true,
+    "java/bin": true
   }
 }

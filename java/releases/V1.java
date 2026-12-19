@@ -15,6 +15,9 @@ import releases.Shared.Invoice;
 
 /** PINNED: an invoice that starts on this version finishes on this version. */
 public final class V1 implements InvoiceWorkflow {
+  /** Make the workflow. The worker makes one for each run it carries out. */
+  public V1() {}
+
   @Override
   @WorkflowVersioningBehavior(VersioningBehavior.PINNED)
   public String run(Invoice invoice) {

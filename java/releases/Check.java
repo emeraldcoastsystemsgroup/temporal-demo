@@ -43,7 +43,8 @@ public final class Check {
    * @param code The code to try it on.
    * @return Null when the code can continue this process, otherwise the reason it cannot.
    */
-  public static String replay(WorkflowClient client, WorkflowExecutionHistory history, Class<? extends InvoiceWorkflow> code) {
+  public static String replay(
+      WorkflowClient client, WorkflowExecutionHistory history, Class<? extends InvoiceWorkflow> code) {
     // A worker that is never started: it only lends its way of running workflow code to the replay.
     io.temporal.worker.Worker worker = WorkerFactory.newInstance(client).newWorker("replay");
     worker.registerWorkflowImplementationTypes(code);
@@ -58,11 +59,13 @@ public final class Check {
   /**
    * Find the one useful sentence of a long nested error.
    *
-   * <p>The SDK's error holds the replay's own failure after `error=`, with its stack trace on the lines below. That
+   * <p>The SDK's error holds the replay's own failure after {@code error=}, with its stack trace on the lines below.
+   * That
    * failure says what did not match twice, the second time exactly, and ends with numbers of the replay in braces.
    *
    * @param text The error's whole text.
-   * @return The sentence that says which recorded event the code did not ask for. It begins with `[TMPRL1100]`, the
+   * @return The sentence that says which recorded event the code did not ask for. It begins with {@code [TMPRL1100]},
+   * the
    *     name Temporal's rules have for code that no longer does what its history says.
    */
   static String reason(String text) {
@@ -89,7 +92,8 @@ public final class Check {
     WorkflowExecutionHistory history = client.fetchHistory(line[0]);
     for (Map.Entry<String, Class<? extends InvoiceWorkflow>> candidate : CANDIDATES.entrySet()) {
       String reason = replay(client, history, candidate.getValue());
-      System.out.println(String.format("%-30s %s", candidate.getKey(), reason == null ? "safe" : "BREAKS IT: " + reason));
+      String verdict = reason == null ? "safe" : "BREAKS IT: " + reason;
+      System.out.println(String.format("%-30s %s", candidate.getKey(), verdict));
     }
     System.exit(0);
   }

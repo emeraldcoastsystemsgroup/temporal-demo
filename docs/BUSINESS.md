@@ -16,6 +16,14 @@ system, runs outside it, as if behind a firewall.
 
 After every run the page asks each system what it holds about the process, and the run fails if they do not agree.
 
+**Where it is** shows the process of the run being watched as a map of boxes, the steps still ahead included. The
+first row is the way a run goes when all is well; the rows below are the other ways, such as taking back what was done.
+A box's colour says how the run went there: green done, blue (pulsing) the step that runs now, purple paused (waiting
+for a message, for time or for a person), amber being tried again, red failed, dark stopped by a cancel, an outline
+still ahead, dashed not taken. The Process monitor shows the same map above any business process's timeline. The maps
+are in `demo/maps.py`; a box finds its steps by their labels, which are the same in Python and in Java, so one map
+serves runs in either language.
+
 | # | Question | What the run shows |
 |---|---|---|
 | 1 | Can one order run across five systems? | One workflow, five databases, no shared transaction |

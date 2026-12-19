@@ -241,7 +241,8 @@ def main() -> int:
         print("the table in docs/LANGUAGES.md is old: python -m tools.languages --write")
     if not wrong:
         features = [feature for feature, offered in python.items() if offered["workflows"]]
-        print(f"The Java keeps the contract in {len(java)} of the {len(features)} features that have a workflow.")
+        kept = [feature for feature in features if feature in java]
+        print(f"The Java keeps the contract in {len(kept)} of the {len(features)} features that have a workflow.")
     return 1 if wrong else 0
 
 

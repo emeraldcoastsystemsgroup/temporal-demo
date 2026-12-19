@@ -27,8 +27,11 @@ public final class N8nWorkflowImpl implements N8nWorkflow {
   /** How long one node may take. After that the next attempt joins it, so a longer one is not started twice. */
   public static final int NODE_SECONDS = 60;
 
-  /** The node n8n is at: `starting` before the first node. */
+  /** The node n8n is at: {@code starting} before the first node. */
   private String stage = "starting";
+
+  /** Make the workflow. The worker makes one for each run it carries out. */
+  public N8nWorkflowImpl() {}
 
   @Override
   public String stage() {

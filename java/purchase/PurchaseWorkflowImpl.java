@@ -22,12 +22,18 @@ import java.util.TreeMap;
 import purchase.Shared.LineItem;
 import purchase.Shared.PurchaseRequest;
 
-/** The request's process. `HumanTask` gives it the question for a manager, and the `decide` update that answers it. */
+/**
+ * The request's process. {@code HumanTask} gives it the question for a manager, and the {@code decide} update that
+ * answers it.
+ */
 public final class PurchaseWorkflowImpl extends HumanTask implements PurchaseWorkflow {
   /** The wait between two supplier checks. A durable timer: no worker is busy while it runs. */
   public static final Duration SUPPLIER_CHECK_EVERY = Duration.ofSeconds(2);
 
   private String stage = "received";
+
+  /** Make the workflow. The worker makes one for each run it carries out. */
+  public PurchaseWorkflowImpl() {}
 
   @Override
   public Map<String, Object> run(PurchaseRequest request) {
@@ -86,7 +92,7 @@ public final class PurchaseWorkflowImpl extends HumanTask implements PurchaseWor
    *
    * @param request The request.
    * @param total What it costs.
-   * @return `approve` or `reject`.
+   * @return {@code approve} or {@code reject}.
    */
   private String approval(PurchaseRequest request, double total) {
     String amount = "$" + Numbers.money(total);

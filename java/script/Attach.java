@@ -169,7 +169,7 @@ public final class Attach {
     }
   }
 
-  /** Leaves the program at a step. It is not an `Exception`, so the program's own handlers let it through. */
+  /** Leaves the program at a step. It is not an {@code Exception}, so the program's own handlers let it through. */
   private static final class Stop extends Error {
     private static final long serialVersionUID = 1L;
 
@@ -199,7 +199,7 @@ public final class Attach {
     /**
      * Read the program and find its steps.
      *
-     * @param target What to run, written `package.Class:method`.
+     * @param target What to run, written {@code package.Class:method}.
      * @throws IllegalArgumentException The class is not there, or it is not a program of the form this file's first
      *     comment describes.
      */
@@ -440,7 +440,7 @@ public final class Attach {
   }
 
   /**
-   * Write a method's name as words: `rollItOut` is "Roll it out", `sendHTTPRequest` is "Send HTTP request".
+   * Write a method's name as words: {@code rollItOut} is "Roll it out", {@code sendHTTPRequest} is "Send HTTP request".
    *
    * @param name The method's name.
    * @return The words, the first with a capital letter.
@@ -456,17 +456,18 @@ public final class Attach {
   }
 
   /**
-   * Write plain data as Python's `str` does, so a label and a result read the same in both languages.
+   * Write plain data as Python's {@code str} does, so a label and a result read the same in both languages.
    *
    * @param value A text, a number, a truth value, nothing, a list or a mapping.
-   * @return The text as it is; anything else as `repr` writes it.
+   * @return The text as it is; anything else as {@code repr} writes it.
    */
   static String text(Object value) {
     return value instanceof CharSequence ? value.toString() : repr(value);
   }
 
   /**
-   * Write plain data as Python's `repr` does: `'us-east'`, `214`, `True`, `None`, `['a', 2.5]`, `{'checks': 214}`.
+   * Write plain data as Python's {@code repr} does: {@code 'us-east'}, {@code 214}, {@code True}, {@code None},
+   * {@code ['a', 2.5]}, {@code {'checks': 214}}.
    *
    * @param value A text, a number, a truth value, nothing, a list or a mapping.
    * @return Its text.
@@ -622,6 +623,9 @@ public final class Attach {
 
   /** One run of a program, kept by Temporal. */
   public static final class ScriptWorkflowImpl implements ScriptWorkflow {
+    /** Make the workflow. The worker makes one for each run it carries out. */
+    public ScriptWorkflowImpl() {}
+
     @Override
     public Object run(Job job) {
       List<Done> recorded = new ArrayList<>();
@@ -648,9 +652,9 @@ public final class Attach {
    * Run a program through Temporal.
    *
    * @param client The connection to Temporal.
-   * @param target What to run, written `package.Class:method`.
+   * @param target What to run, written {@code package.Class:method}.
    * @param workflowId The id of the run.
-   * @param taskQueue The queue it is started on: `TASK_QUEUE` for Java's workers.
+   * @param taskQueue The queue it is started on: {@code TASK_QUEUE} for Java's workers.
    * @param arguments The arguments of the method that is run, after its steps.
    * @return The started workflow.
    */
@@ -667,7 +671,8 @@ public final class Attach {
   /**
    * Run a worker for a program, or start the program.
    *
-   * @param line The command line: `package.Class:method`, then --name, --slots, --grace and --queue, and `--start`
+   * @param line The command line: {@code package.Class:method}, then --name, --slots, --grace and --queue, and
+   * {@code --start}
    *     with the program's arguments to run it and wait.
    */
   public static void main(String[] line) {
@@ -718,7 +723,7 @@ public final class Attach {
         });
   }
 
-  /** Say what is wrong with the command line and end the program with status 2, as `argparse` does. */
+  /** Say what is wrong with the command line and end the program with status 2, as {@code argparse} does. */
   private static void refuse(String why) {
     System.err.println("error: " + why);
     System.exit(2);
@@ -732,7 +737,7 @@ public final class Attach {
   /**
    * Run a program from the command line, and print its result.
    *
-   * @param target What to run, written `package.Class:method`.
+   * @param target What to run, written {@code package.Class:method}.
    * @param arguments The arguments of the method that is run, after its steps.
    * @param taskQueue The queue it is started on.
    */

@@ -6,6 +6,7 @@
 import "../components/page-nav.js";
 import "../components/pod-list.js";
 import "../components/process-list.js";
+import "../components/process-map.js";
 import "../components/process-view.js";
 import "../components/question-list.js";
 import "../components/run-log.js";

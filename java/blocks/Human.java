@@ -25,6 +25,9 @@ public final class Human {
   private List<String> options;
   private String choice;
 
+  /** Make one for a run of a workflow, with no question open. */
+  public Human() {}
+
   /**
    * Pause until a person picks one of the options, or the time passes; return the choice.
    *
@@ -57,7 +60,7 @@ public final class Human {
   }
 
   /**
-   * Record a decision that arrived by any route: the update `decide`, or a workflow's own signals.
+   * Record a decision that arrived by any route: the update {@code decide}, or a workflow's own signals.
    *
    * @param choice What the person chose. One that is not offered now is ignored.
    */

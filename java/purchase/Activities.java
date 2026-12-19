@@ -24,7 +24,8 @@ public interface Activities {
    *
    * @param item The line of the request to check.
    * @param stepSeconds How long the check takes in this demonstration.
-   * @return The line, with its total and whether it is in stock: `sku`, `quantity`, `line_total`, `in_stock`.
+   * @return The line, with its total and whether it is in stock: {@code sku}, {@code quantity}, {@code line_total},
+   * {@code in_stock}.
    */
   @ActivityMethod(name = "check_item")
   Map<String, Object> checkItem(LineItem item, double stepSeconds);
@@ -54,18 +55,19 @@ public interface Activities {
    *
    * @param purchaseOrder The purchase order's number.
    * @param checksNeeded After how many questions this pretend supplier confirms.
-   * @return `pending` or `confirmed`.
+   * @return {@code pending} or {@code confirmed}.
    */
   @ActivityMethod(name = "supplier_status")
   String supplierStatus(String purchaseOrder, int checksNeeded);
 
   /**
-   * Tell the requester what happened. Temporal knows the step as `notify`, as in Python; the method has a longer
-   * name because every Java object has a `notify` of its own.
+   * Tell the requester what happened. Temporal knows the step as {@code notify}, as in Python; the method has a longer
+   * name because every Java object has a {@code notify} of its own.
    *
    * @param request The request the message is about.
    * @param message What happened to it.
-   * @return Nothing. It is `Void` and not `void`, so that one empty value is recorded, as Python records one.
+   * @return Nothing. It is {@code Void} and not {@code void}, so that one empty value is recorded, as Python records
+   * one.
    */
   @ActivityMethod(name = "notify")
   Void notifyRequester(PurchaseRequest request, String message);

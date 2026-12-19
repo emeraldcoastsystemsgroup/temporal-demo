@@ -28,7 +28,9 @@ import java.util.Map;
 
 /** The program that carries out one release step, and the steps for other programs to call. */
 public final class Deploy {
-  /** How long `setCurrent` waits for a version's workers to have registered, in seconds, unless told otherwise. */
+  /**
+   * How long {@code setCurrent} waits for a version's workers to have registered, in seconds, unless told otherwise.
+   */
   public static final double WAIT_SECONDS = 30;
 
   private Deploy() {}
@@ -71,7 +73,7 @@ public final class Deploy {
    * List each version with its role: current, draining (still has running invoices), or drained (can be stopped).
    *
    * @param client The connection to Temporal.
-   * @return One entry for each version, with its build id under `version` and its role under `role`.
+   * @return One entry for each version, with its build id under {@code version} and its role under {@code role}.
    */
   public static List<Map<String, String>> versions(WorkflowClient client) {
     DescribeWorkerDeploymentRequest request =
@@ -113,7 +115,7 @@ public final class Deploy {
   /**
    * Run one release step from the command line.
    *
-   * @param line The command line: `current` and a build, or `status`.
+   * @param line The command line: {@code current} and a build, or {@code status}.
    */
   public static void main(String[] line) {
     String step = line.length > 0 ? line[0] : null;
@@ -140,7 +142,7 @@ public final class Deploy {
     System.exit(0);
   }
 
-  /** Say what is wrong with the command line and end the program with status 2, as Python's `argparse` does. */
+  /** Say what is wrong with the command line and end the program with status 2, as Python's {@code argparse} does. */
   private static void refuse(String why) {
     System.err.println("error: " + why);
     System.exit(2);

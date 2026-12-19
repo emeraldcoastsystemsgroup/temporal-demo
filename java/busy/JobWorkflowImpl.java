@@ -14,6 +14,9 @@ import java.time.Duration;
 
 /** The job's process: one step. */
 public final class JobWorkflowImpl implements JobWorkflow {
+  /** Make the workflow. The worker makes one for each run it carries out. */
+  public JobWorkflowImpl() {}
+
   @Override
   public String run(Job job) {
     ActivityOptions.Builder options =

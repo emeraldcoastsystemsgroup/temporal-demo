@@ -19,7 +19,7 @@ public interface N8nWorkflow {
    * Follow the run to its end.
    *
    * @param start The request that started the run, and its first node.
-   * @return The last node's name under `last`, and how the run ended under `state`.
+   * @return The last node's name under {@code last}, and how the run ended under {@code state}.
    */
   @WorkflowMethod(name = "N8nWorkflow")
   Map<String, String> run(Start start);
@@ -27,7 +27,7 @@ public interface N8nWorkflow {
   /**
    * Return the node n8n is at.
    *
-   * @return The node's name; `starting` before the first node, `completed` after the last.
+   * @return The node's name; {@code starting} before the first node, {@code completed} after the last.
    */
   @QueryMethod(name = "stage")
   String stage();

@@ -1,0 +1,7 @@
+# Line ends that git keeps for files whose programs need them.
+#
+# Author: Roger Murphy <roger.murphy@emeraldcoastsystemsgroup.com>
+# Version: 1.0.0
+
+# The Windows startup script of Gradle, as Gradle writes it.
+java/gradlew.bat text eol=crlf

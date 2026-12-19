@@ -19,7 +19,7 @@ public interface Activities {
    * Work out tax and net pay.
    *
    * @param run The employee and the gross pay.
-   * @return The gross pay, the tax and the net pay, under `gross`, `tax` and `net`.
+   * @return The gross pay, the tax and the net pay, under {@code gross}, {@code tax} and {@code net}.
    */
   @ActivityMethod(name = "calculate_pay")
   Map<String, Double> calculatePay(PayRun run);

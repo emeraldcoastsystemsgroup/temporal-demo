@@ -22,7 +22,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** The release of one version: `release` says what is done in which order, and `Systems` does it. */
+/** The release of one version: {@code release} says what is done in which order, and {@code Systems} does it. */
 public final class Release {
   /**
    * What was done, one line for each finished step, in place of real systems that changed. The script in Python

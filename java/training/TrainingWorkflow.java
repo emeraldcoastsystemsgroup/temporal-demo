@@ -23,8 +23,9 @@ import training.Shared.TrainingResult;
 /**
  * A training run: one way to start it, three things a person may tell it, and four questions it answers.
  *
- * <p>The answer to its question, `decide`, and the question itself, `awaiting`, are those of every workflow that asks
- * a person: `AsksAPerson` has them.
+ * <p>The answer to its question, {@code decide}, and the question itself, {@code awaiting}, are those of every
+ * workflow that asks
+ * a person: {@code AsksAPerson} has them.
  */
 @WorkflowInterface
 public interface TrainingWorkflow extends AsksAPerson {

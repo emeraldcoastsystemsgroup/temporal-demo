@@ -22,9 +22,10 @@ subsets:
     ports: [{name: grpc, port: 7233}, {name: http, port: 7243}]
 ---
 # The demonstration page's account. It can see this namespace's pods and deployments, scale the deployments the page
-# scales, restart general-worker, remove a pod, and call the services; nothing anywhere else. It has no access to
-# Secret objects. Changing general-worker's pod template is how the page releases it, and in Kubernetes whoever may
-# change a pod template may start a pod that reads any secret of the namespace: treat this account as able to.
+# scales, restart general-worker and its Java twin, remove a pod, and call the services; nothing anywhere else. It has
+# no access to Secret objects. Changing general-worker's pod template is how the page releases it, and in Kubernetes
+# whoever may change a pod template may start a pod that reads any secret of the namespace: treat this account as able
+# to.
 apiVersion: v1
 kind: ServiceAccount
 metadata: {name: dashboard, namespace: business}
@@ -44,10 +45,21 @@ rules:
   - {apiGroups: [""], resources: [pods, pods/log], verbs: [get, list, delete]}
   - {apiGroups: [""], resources: [services/proxy], verbs: [get, create]}
   - {apiGroups: [apps], resources: [deployments], verbs: [get, list]}
-  - {apiGroups: [apps], resources: [deployments], resourceNames: [general-worker], verbs: [patch]}
+  - {apiGroups: [apps], resources: [deployments], resourceNames: [general-worker, general-worker-java], verbs: [patch]}
   - apiGroups: [apps]
     resources: [deployments/scale]
-    resourceNames: [general-worker, payments-worker, inventory, payments, shipping, customers, identity, notices, tickets]
+    resourceNames:
+      - general-worker
+      - payments-worker
+      - general-worker-java
+      - payments-worker-java
+      - inventory
+      - payments
+      - shipping
+      - customers
+      - identity
+      - notices
+      - tickets
     verbs: [get, patch]
 ---
 apiVersion: rbac.authorization.k8s.io/v1

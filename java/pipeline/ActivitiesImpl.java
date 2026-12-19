@@ -13,6 +13,9 @@ import java.util.Map;
 
 /** What a Java worker on the five-steps task queue runs for each step. */
 public final class ActivitiesImpl implements Activities {
+  /** Make the steps, for a worker to register. */
+  public ActivitiesImpl() {}
+
   @Override
   public Map<String, Object> step1(Map<String, Object> data) {
     return Processes.step1(data);

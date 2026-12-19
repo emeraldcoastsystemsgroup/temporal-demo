@@ -16,9 +16,11 @@ import tour.Shared.Order;
 /**
  * The steps of an order that touch the outside world.
  *
- * <p>A step that returns nothing is declared `Void`, not `void`, and returns null. Python records one empty value for
- * such a step. A Java `void` records none at all, which the Python SDK does not take from every Temporal Service; with
- * `Void` both languages write the same history.
+ * <p>A step that returns nothing is declared {@code Void}, not {@code void}, and returns null. Python records one
+ * empty value for
+ * such a step. A Java {@code void} records none at all, which the Python SDK does not take from every Temporal
+ * Service; with
+ * {@code Void} both languages write the same history.
  */
 @ActivityInterface
 public interface Activities {
@@ -54,7 +56,7 @@ public interface Activities {
    *
    * @param order The order the receipt is for.
    * @param tracking The tracking number.
-   * @return Nothing: see the note on `Void` above.
+   * @return Nothing: see the note on {@code Void} above.
    */
   @ActivityMethod(name = "send_receipt")
   Void sendReceipt(Order order, String tracking);

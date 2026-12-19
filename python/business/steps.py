@@ -14,11 +14,34 @@ from temporalio.exceptions import ActivityError, is_cancelled_exception
 
 with workflow.unsafe.imports_passed_through():
     from blocks.cancel import WAIT_FOR_THE_STEP, cancel_requested, stop_if_cancelled
-    from blocks.policy import step_options
+    from blocks.policy import STEPS_QUEUE, step_options
 
     from .activities import BY_QUEUE
+    from .shared import GENERAL
 
 QUEUE_OF = {activity: queue for queue, activities in BY_QUEUE.items() for activity in activities}
+
+
+def queue_of(activity: Callable[..., Any]) -> str:
+    """Find the task queue a step is asked for on in this run.
+
+    A run's memo may name another general queue under ``steps_queue``, as for every feature (``blocks.policy``). Here
+    that names all three queues: what the name has after ``business`` is the ending of each. So ``business-java`` sends
+    the steps to the Java workers on ``business-java``, ``business-payments-java`` and ``business-finance-java``
+    (``java/business/Steps.java`` reads the memo the same way). A name that does not begin with ``business`` is one
+    queue for every step.
+
+    Args:
+        activity: The step.
+
+    Returns:
+        The queue whose workers offer the step, or the one the run's memo sends its steps to.
+    """
+    queue = QUEUE_OF[activity]
+    named = workflow.memo_value(STEPS_QUEUE, default=None, type_hint=str)
+    if not named:
+        return queue
+    return queue + named.removeprefix(GENERAL) if named.startswith(GENERAL) else named
 
 
 async def step(summary: str, activity: Callable[..., Any], *args: Any) -> Any:
@@ -53,13 +76,8 @@ async def step_of_no_return(summary: str, activity: Callable[..., Any], *args: A
     Returns:
         What the activity returned.
     """
-    return await workflow.execute_activity(
-        activity,
-        args=args,
-        task_queue=QUEUE_OF[activity],
-        cancellation_type=WAIT_FOR_THE_STEP,
-        **step_options(5, summary),
-    )
+    options = {**step_options(5, summary), "task_queue": queue_of(activity)}
+    return await workflow.execute_activity(activity, args=args, cancellation_type=WAIT_FOR_THE_STEP, **options)
 
 
 def reason(error: BaseException) -> str:

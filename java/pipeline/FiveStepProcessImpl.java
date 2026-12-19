@@ -33,6 +33,9 @@ public final class FiveStepProcessImpl implements FiveStepProcess {
           .setRetryOptions(RetryOptions.newBuilder().setMaximumAttempts(5).build()) // leave it out to retry forever
           .build();
 
+  /** Make the workflow. The worker makes one for each run it carries out. */
+  public FiveStepProcessImpl() {}
+
   @Override
   public Map<String, Object> run(Map<String, Object> initialData) {
     Activities steps = Workflow.newActivityStub(Activities.class, step());
@@ -44,7 +47,8 @@ public final class FiveStepProcessImpl implements FiveStepProcess {
   }
 
   /**
-   * Make the options of this run's steps: `STEP`, and the task queue the run's memo names for its steps, if it names
+   * Make the options of this run's steps: {@code STEP}, and the task queue the run's memo names for its steps, if it
+   * names
    * one. A run without that memo asks for its steps on its own task queue.
    */
   private static ActivityOptions step() {

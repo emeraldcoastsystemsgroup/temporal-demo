@@ -27,6 +27,9 @@ public final class V2Patched implements InvoiceWorkflow {
   /** The name of the change, the same as in Python. */
   public static final String EARLY_DISCOUNT = "early-discount";
 
+  /** Make the workflow. The worker makes one for each run it carries out. */
+  public V2Patched() {}
+
   @Override
   @WorkflowVersioningBehavior(VersioningBehavior.AUTO_UPGRADE)
   public String run(Invoice invoice) {

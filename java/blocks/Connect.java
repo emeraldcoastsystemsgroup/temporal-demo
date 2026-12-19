@@ -46,7 +46,8 @@ public final class Connect {
   /**
    * Make the converter every Java worker and client of the demo uses.
    *
-   * <p>A Java field is named `orderId` and travels as `order_id`, the name the Python dataclass has. So the same
+   * <p>A Java field is named {@code orderId} and travels as {@code order_id}, the name the Python dataclass has. So
+   * the same
    * JSON is in the history whichever language wrote it, and either language reads it.
    *
    * @return The converter.
@@ -94,14 +95,15 @@ public final class Connect {
     if (identity != null) {
       options.setIdentity(identity);
     }
-    return WorkflowClient.newInstance(WorkflowServiceStubs.newConnectedServiceStubs(service, PATIENCE), options.build());
+    WorkflowServiceStubs stubs = WorkflowServiceStubs.newConnectedServiceStubs(service, PATIENCE);
+    return WorkflowClient.newInstance(stubs, options.build());
   }
 
   /**
    * Return the address of the Temporal Service a client is connected to.
    *
    * @param client The connection.
-   * @return The address, for example `localhost:7233`.
+   * @return The address, for example {@code localhost:7233}.
    */
   public static String address(WorkflowClient client) {
     return client.getWorkflowServiceStubs().getOptions().getTarget();
@@ -120,11 +122,17 @@ public final class Connect {
 
   /**
    * Keep the console readable: warnings and errors only, and no stack trace each time a step fails. The Web UI shows
-   * the same failure with its stack trace. A `-Dorg.slf4j.simpleLogger...` option on the command line wins.
+   * the same failure with its stack trace. A {@code -Dorg.slf4j.simpleLogger...} option on the command line wins.
+   *
+   * <p>Two of the SDK's warnings, which Python's worker does not give, are cut to errors: a worker that stops while a
+   * workflow waits drops that workflow from its memory and logs the cancelled wait with its stack trace (the workflow
+   * goes on elsewhere), and the test server takes no heartbeats of a worker's own, a feature the demo does not use.
    */
   private static void quietLogs() {
     quiet("org.slf4j.simpleLogger.defaultLogLevel", "warn");
     quiet("org.slf4j.simpleLogger.log.io.temporal.internal.activity", "off");
+    quiet("org.slf4j.simpleLogger.log.io.temporal.internal.sync.DeterministicRunnerImpl", "error");
+    quiet("org.slf4j.simpleLogger.log.io.temporal.internal.worker.HeartbeatManager", "error");
     quiet("org.slf4j.simpleLogger.showThreadName", "false");
     quiet("org.slf4j.simpleLogger.showShortLogName", "true");
   }

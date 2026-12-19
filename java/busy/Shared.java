@@ -31,7 +31,8 @@ public final class Shared {
   /**
    * A variable of the environment that names another socket file for the partner's service.
    *
-   * <p>A test runs a partner of its own and names its file here. Without the variable the file is `PARTNER`, the one
+   * <p>A test runs a partner of its own and names its file here. Without the variable the file is {@code PARTNER}, the
+   * one
    * the Python workers use.
    */
   public static final String PARTNER_VARIABLE = "BUSY_PARTNER";
@@ -41,7 +42,7 @@ public final class Shared {
   /**
    * Find the socket file of the partner's service.
    *
-   * @return The file `BUSY_PARTNER` names, else `PARTNER` in the project's folder.
+   * @return The file {@code BUSY_PARTNER} names, else {@code PARTNER} in the project's folder.
    */
   public static Path partner() {
     String named = System.getenv(PARTNER_VARIABLE);
