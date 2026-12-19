@@ -27,8 +27,10 @@ Temporal's own replay returns the recorded answers and never calls a model. A co
   which sorts each pair into agree, contradict or incomplete. `python -m tools.check_judge` tests it on 14 pairs sorted
   by hand: it got 12 to 14 right in three runs, so a single verdict can be wrong.
 
-A context only grows, so a post's last stored context holds every earlier turn's input. `python/agent/history.py` cuts
-it there, and the comparison needs nothing else.
+Each model call keeps the request it sent beside the history (`python/agent/blobs.py`), and its activity's result has
+a reference to it. `python/agent/history.py` reads each turn's request back through that reference, and the comparison
+needs nothing else. The workflow that compares is given the post and the turn, never the context itself, so its own
+history stays small.
 
 ## The default model
 

@@ -1,54 +1,47 @@
 /*
- * The names of the agent's steps: the activities of `agent/activities.py`, under the names Python gives them.
+ * The names of the agent's ordinary steps: `call_model` and `run_tool` of `agent/activities.py`, under the names
+ * Python gives them.
  *
  * A workflow calls a step through this interface; `ActivitiesImpl` is what a Java worker runs for it. Because the
- * names are Python's, a Python worker's steps answer a Java workflow, and these answer a Python workflow.
+ * names are Python's, a Python worker's steps answer a Java workflow, and these answer a Python workflow. The two
+ * steps that change something in the order system are in `Privileged`, which the agent's own worker does not have.
  *
  * @author Roger Murphy <roger.murphy@emeraldcoastsystemsgroup.com>
  * @version 1.0.0
  */
 package agent;
 
-import agent.Shared.Outcome;
-import agent.Shared.Post;
-import agent.Shared.Step;
+import agent.Shared.ModelReply;
+import agent.Shared.ModelRequest;
+import agent.Shared.ToolRequest;
+import agent.Shared.ToolUse;
 import io.temporal.activity.ActivityInterface;
 import io.temporal.activity.ActivityMethod;
 
 /**
- * The two activities: one agentic turn (from inside), and one whole post (from outside). A third stops a post.
+ * One call of the model, and one ordinary tool.
  *
- * <p>Both ask the harness for a piece of work, wait while it is done, and return what the model was sent and what it
- * wrote. The harness is a separate process, so a worker that dies here loses nothing: the next attempt asks for the
- * same piece of work by name, and joins it or gets its result.
+ * <p>Both are stateless. What they need comes in their input or from {@code Blobs}, and what they did goes back in
+ * their result, so a worker that dies in the middle loses nothing: the next attempt, on any worker, does the same
+ * again.
  */
 @ActivityInterface
 public interface Activities {
   /**
-   * Carry out one turn of the agent: one model call and the tools it asked for.
+   * Send the conversation to the model once, with the tools it may ask for, and read its answer.
    *
-   * @param step The post, the turn's number and a person's answers.
-   * @return What the turn gave, and whether the agent wants another one.
+   * @param request Where the conversation is, and what is new since the model's last answer.
+   * @return What the model answered, the tools it asks for, and how long it took.
    */
-  @ActivityMethod(name = "agentic_turn")
-  Outcome agenticTurn(Step step);
+  @ActivityMethod(name = "call_model")
+  ModelReply callModel(ModelRequest request);
 
   /**
-   * Let the agent answer a whole post, with as many turns as it needs.
+   * Run one ordinary tool: a shell command, a file of the workspace, or a look into the order system.
    *
-   * @param step The post, and a person's answers.
-   * @return The agent's answer, or the question it has for a person.
+   * @param request The conversation and the call.
+   * @return What came back. A tool that failed is a result too: the model reads why.
    */
-  @ActivityMethod(name = "answer_post")
-  Outcome answerPost(Step step);
-
-  /**
-   * Tell the harness to leave a post alone: a person stopped it, perhaps while Temporal waited to try again.
-   *
-   * @param post The post that is not wanted any more.
-   * @return Nothing. It is declared {@code Void} and not {@code void}, so that it records one empty value as Python
-   * does.
-   */
-  @ActivityMethod(name = "stop_agent")
-  Void stopAgent(Post post);
+  @ActivityMethod(name = "run_tool")
+  ToolUse runTool(ToolRequest request);
 }

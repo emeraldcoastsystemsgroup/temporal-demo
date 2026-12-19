@@ -1,10 +1,11 @@
-"""The small world a harness lives in, made with bubblewrap.
+"""The small world the agent's tools run in, made with bubblewrap.
 
-The agent writes and runs programs of its own choosing. So its harness gets the system's programs read-only, the
-workspaces it may use, a home of its own, no network, and none of your files. Its only way out is the socket of
-``gateway.py``.
+The model writes and runs programs of its own choosing. So every tool that works in the workspace runs in a sandbox:
+the system's programs read-only, the conversation's own workspace as ``/work`` (and as ``/tmp``), no network and none
+of your files. Nothing in it can reach the model's keys, the order system or Temporal. A sandbox lives for one tool
+call, and dies with the worker that started it.
 
-The files in ``python/agent/box/`` are put into every one of these worlds.
+``box/files.py`` reads, writes and lists the files in there.
 
 Author: Roger Murphy <roger.murphy@emeraldcoastsystemsgroup.com>
 Version: 1.0.0
@@ -12,27 +13,31 @@ Version: 1.0.0
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
 import shutil
 import subprocess
 import sys
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from pathlib import Path
 
 BOX = Path(__file__).parent / "box"
-"""What every sandbox has in /opt: the program that joins its ports to sockets, the agent's shell, ``shop``."""
+"""What every sandbox has in /opt."""
 
 RULES = BOX / "AGENTS.md"
-"""What every agent is told about its work, whichever harness it has."""
+"""What the model is told about its work: the first message of every request."""
 
-HOME, WORK, RUN = "/agent", "/work", "/run/agent"
-"""Where the harness's own data, the workspaces and the sockets are, as the sandbox sees them."""
+FILES = BOX / "files.py"
+"""The program that reads, writes and lists files in the sandbox."""
 
-GATEWAY = "http://127.0.0.1:8000"
-"""The address of the gateway in there. ``box/sandboxed.py`` joins it to the socket."""
+WORK = "/work"
+"""Where the workspace is, as the sandbox sees it."""
 
 SYSTEM = ["/etc/alternatives", "/etc/ld.so.cache", "/etc/passwd", "/etc/group", "/etc/nsswitch.conf", "/etc/localtime"]
 """The few system settings programs need to run."""
 
+MOST_OUTPUT = 16 * 1024 * 1024
+"""The most bytes of output a tool may print. A program that prints more is stopped."""
 
 RESTRICTED = Path("/proc/sys/kernel/apparmor_restrict_unprivileged_userns")
 """Ubuntu's switch (on from 24.04) that stops programs without an AppArmor profile from making a sandbox."""
@@ -75,39 +80,72 @@ def available() -> bool:
     return not problem()
 
 
-def sandboxed(
-    command: Sequence[str],
-    program: Path,
-    writable: Mapping[Path, str],
-    files: Mapping[Path, str],
-    variables: Mapping[str, str],
-    start: str = WORK,
-) -> list[str]:
-    """Build the command that starts a harness in a sandbox of its own.
+def command(workspace: Path, argv: Sequence[str]) -> list[str]:
+    """Build the command that runs a program in a sandbox of its own.
 
     Args:
-        command: The harness's command and its arguments. The program itself is ``/opt/harness``.
-        program: The harness's program on this computer.
-        writable: Folders and sockets that it may change, and where it sees each.
-        files: Files and folders that it may only read, and where it sees each.
-        variables: Its environment. It gets nothing from this one.
-        start: The folder it starts in.
+        workspace: The conversation's workspace. The program sees it as ``/work`` and ``/tmp``, and nothing else that
+            it may change.
+        argv: The program and its arguments, as the sandbox sees them.
 
     Returns:
         The command, for ``asyncio.create_subprocess_exec``.
     """
     words = ["bwrap", "--unshare-all", "--die-with-parent", "--new-session", "--clearenv"]
-    words += ["--ro-bind", "/usr", "/usr", "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp"]
+    words += ["--ro-bind", "/usr", "/usr", "--proc", "/proc", "--dev", "/dev"]
     for name in ("bin", "lib", "sbin", "lib64"):
         if Path("/", name).exists():
             words += ["--symlink", f"usr/{name}", f"/{name}"]
     for path in SYSTEM:
         words += ["--ro-bind-try", path, path]
-    for source, target in writable.items():
-        words += ["--bind", str(source), target]
-    everywhere = {BOX / name: f"/opt/{name}" for name in ("sandboxed.py", "shell", "shop")}
-    for source, target in {**everywhere, program: "/opt/harness", **files}.items():
-        words += ["--ro-bind", str(source), target]
-    for name, value in {"HOME": HOME, "PATH": "/opt:/usr/bin:/bin", "LANG": "C.UTF-8", **variables}.items():
+    words += ["--bind", str(workspace), WORK, "--bind", str(workspace), "/tmp"]
+    words += ["--ro-bind", str(FILES), "/opt/files.py"]
+    for name, value in {"HOME": WORK, "PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", "TMPDIR": "/tmp"}.items():
         words += ["--setenv", name, value]
-    return [*words, "--chdir", start, "/usr/bin/python3", "-I", "/opt/sandboxed.py", *command]
+    return [*words, "--remount-ro", "/", "--chdir", WORK, *argv]
+
+
+async def run(workspace: Path, argv: Sequence[str], seconds: float, given: bytes = b"") -> tuple[int, str]:
+    """Run a program in a sandbox, and collect what it prints.
+
+    A cancel, a time limit or too much output stops it at once, with everything it started.
+
+    Args:
+        workspace: The conversation's workspace.
+        argv: The program and its arguments.
+        seconds: How long it may take.
+        given: What it reads from its standard input.
+
+    Returns:
+        Its exit code, and what it printed on its standard output and its standard error, together.
+    """
+    workspace.mkdir(parents=True, exist_ok=True)
+    process = await asyncio.create_subprocess_exec(
+        *command(workspace, argv),
+        stdin=asyncio.subprocess.PIPE,
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.STDOUT,
+    )
+    assert process.stdin is not None and process.stdout is not None
+    printed = bytearray()
+    try:
+        process.stdin.write(given)
+        with contextlib.suppress(OSError):
+            await process.stdin.drain()
+        process.stdin.close()
+        async with asyncio.timeout(seconds):
+            while chunk := await process.stdout.read(65536):
+                printed += chunk
+                if len(printed) > MOST_OUTPUT:
+                    process.kill()
+                    printed += f"\n(stopped: it printed more than {MOST_OUTPUT // 1_048_576} MB)".encode()
+                    break
+            code = await process.wait()
+    except TimeoutError:
+        printed += f"\n(stopped after {seconds:g} s)".encode()
+        code = 124
+    finally:
+        if process.returncode is None:
+            process.kill()
+            await process.wait()
+    return code, printed.decode(errors="replace")

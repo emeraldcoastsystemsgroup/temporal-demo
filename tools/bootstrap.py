@@ -226,21 +226,10 @@ def temporal_cli() -> None:
         install_archive(response.read(), checksum, "temporal", destination)
 
 
-def chat_harness(python: Path) -> None:
-    """Install the chat's harness where a sandbox can be made. A failure is reported, and the rest goes on.
-
-    Args:
-        python: The environment's Python executable.
-    """
+def chat_sandbox() -> None:
+    """Say so when the agent's tools cannot have their sandbox here. The rest goes on: only the chat needs it."""
     if why := sandbox.problem():
         print(f"The chat is off: {why} Every other demonstration runs without it.", flush=True)
-        return
-    if (ROOT / "bin" / "opencode").exists():
-        return
-    try:
-        run(str(python), "-m", "agent.install")
-    except (OSError, subprocess.SubprocessError) as error:
-        print(f"The chat's harness was not installed ({error}); later: python -m agent.install", flush=True)
 
 
 def java_programs() -> None:
@@ -315,7 +304,6 @@ def main() -> int:
     """
     parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     parser.add_argument("--dev", action="store_true", help="include test and lint tools")
-    parser.add_argument("--no-agent", action="store_true", help="skip the optional chat harness download")
     parser.add_argument("--no-docker", action="store_true", help="do not require Docker (enough for the checks)")
     parser.add_argument("--no-java", action="store_true", help="skip the build of the Java workers")
     options = parser.parse_args()
@@ -323,10 +311,9 @@ def main() -> int:
         preflight(docker=not options.no_docker)
         for line in bring_along():
             print(line, flush=True)
-        python = dependencies(options.dev)
+        dependencies(options.dev)
         temporal_cli()
-        if not options.no_agent:
-            chat_harness(python)
+        chat_sandbox()
         if not options.no_java:
             java_programs()
         print("Setup ready.", flush=True)

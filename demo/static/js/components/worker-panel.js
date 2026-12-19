@@ -20,7 +20,7 @@ const KINDS = {
   purchases: "Purchases",
   pipeline: "Five steps",
   agent: "Agent",
-  harness: "Agent harness",
+  "agent-privileged": "Agent, privileged",
   payroll: "Payroll",
   "invoices-v1": "Invoices, version 1",
   "invoices-v2": "Invoices, version 2",

@@ -1,16 +1,18 @@
 /*
- * The agent worker: the process that runs the agent's workflows and their steps. `agent/worker.py` in Java.
+ * The agent's workers. `agent/worker.py` in Java.
  *
- *     ./bin/java agent.Worker
+ *     ./bin/java agent.Worker                 the workflows, the model calls, the ordinary tools and the comparisons
+ *     ./bin/java agent.Worker --privileged    shop order and shop decide, on agent-privileged-java, and nothing else
  *
- * It needs the harness, which is one set of programs for the workers of both languages:
- * `python -m agent.harness`. Ctrl-C kills the worker at once, like a crash; SIGTERM drains it (see `blocks.Runner`).
+ * The two are separate processes so that only one of them needs the right to change something in the order system.
+ * Ctrl-C kills a worker at once, like a crash; SIGTERM drains it (see `blocks.Runner`).
  *
  * @author Roger Murphy <roger.murphy@emeraldcoastsystemsgroup.com>
  * @version 1.0.0
  */
 package agent;
 
+import blocks.Args;
 import blocks.Runner;
 
 /** The program that runs an agent worker. */
@@ -20,11 +22,24 @@ public final class Worker {
   /**
    * Run an agent worker until stopped.
    *
-   * @param line The command line: --name, --slots, --grace and --queue.
+   * @param line The command line: --name, --slots, --grace, --queue and --privileged.
    */
   public static void main(String[] line) {
+    Args args =
+        Runner.options("Run an agent worker.", null, "a1")
+            .flag("--privileged", "serve " + Shared.PRIVILEGED_QUEUE + ": shop order and decide")
+            .parse(line);
+    // Without --queue, the agent's worker serves agent-java and the privileged one agent-privileged-java.
+    if (args.given("--privileged")) {
+      Runner.run(
+          args,
+          new Runner.With().queue(Shared.PRIVILEGED_QUEUE),
+          worker -> worker.registerActivitiesImplementations(new PrivilegedImpl()));
+      return;
+    }
     Runner.run(
-        Runner.options("Run an agent worker.", Shared.TASK_QUEUE, "a1").parse(line),
+        args,
+        new Runner.With().queue(Shared.TASK_QUEUE),
         worker -> {
           worker.registerWorkflowImplementationTypes(
               ConversationWorkflowImpl.class,

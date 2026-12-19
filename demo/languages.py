@@ -87,7 +87,7 @@ ROOT = Path(__file__).resolve().parent.parent
 DEFAULT = "python"
 """The first language: the one everything is written in, and the one a request without a choice gets."""
 
-ONE_FORM = frozenset({"harness", "library", "ledger", "partner", "training-gpu"})
+ONE_FORM = frozenset({"ledger", "partner", "training-gpu"})
 """Kinds of worker that are there once, whatever the language: the systems that workers talk to, which are not
 Temporal work, and the trainer on the graphics card, whose steps stay in Python."""
 
@@ -115,6 +115,7 @@ SHARED = {
     purchase.shared.TASK_QUEUE: "purchase",
     pipeline.workflow.TASK_QUEUE: "pipeline",
     agent.shared.TASK_QUEUE: "agent",
+    agent.shared.PRIVILEGED_QUEUE: "agent",
     agent.tune.SCHEDULE_ID: "agent",
     agent.tune.CHECK_ID: "agent",
     releases.shared.TASK_QUEUE: "releases",
@@ -869,8 +870,6 @@ def recognise(argv: list[str]) -> tuple[str, str] | None:
     Returns:
         The kind and the language's key, or None for a process that is not one of the demo's workers.
     """
-    if any(word.endswith("agent/cline/serve.mjs") for word in argv):
-        return "library", DEFAULT  # ``python -m agent.library`` becomes this program
     if not argv or "--queue" in argv:
         return None
     for language in LANGUAGES.values():

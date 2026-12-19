@@ -72,7 +72,7 @@ The Java workers the pages start take at most `JAVA_MEMORY` of memory each (`384
 
 | Feature | Workflows | Steps | Python | Java |
 | --- | --- | --- | --- | --- |
-| `agent` | `CheckModelsWorkflow`, `CompareWorkflow`, `ConversationWorkflow`, `PostWorkflow` | 12 | yes | 4 workflows, 12 steps |
+| `agent` | `CheckModelsWorkflow`, `CompareWorkflow`, `ConversationWorkflow`, `PostWorkflow` | 13 | yes | 4 workflows, 13 steps |
 | `batch` | `BatchWorkflow`, `StatementWorkflow` | 2 | yes | 2 workflows, 2 steps |
 | `business` | `OnboardingWorkflow`, `OrderToCashWorkflow`, `SubscriptionWorkflow` | 12 | yes | 3 workflows, 12 steps |
 | `busy` | `JobWorkflow`, `QuoteWorkflow` | 2 | yes | 2 workflows, 2 steps |
@@ -139,7 +139,7 @@ each is handled in one shared place.
 | A file lock | `flock` | `FileChannel.lock`, another kind of lock that `flock` does not see | Both lock `<file>.lock` with the kind Java has |
 | Signals | The event loop takes them | No public way | `java/blocks/Runner.java` |
 | The order of names in JSON | Alphabetical | In the order of the fields | `Connect.converter()` sorts them, so both write the same bytes |
-| A blocking call in a step | A cancel interrupts the `await` | The thread is blocked and hears nothing | The call runs on a second thread while the step's own thread heartbeats every 0.5 s (`java/script/ActivitiesImpl.java`) |
+| A blocking call in a step | A cancel interrupts the `await` | The thread is blocked and hears nothing | The call runs on a second thread while the step's own thread heartbeats every 0.5 s (`java/script/ActivitiesImpl.java`, and `java/agent/Sandbox.java` for a tool in its sandbox) |
 | A child workflow | Starts with the parent close policy TERMINATE and the id reuse ALLOW_DUPLICATE | Sends neither | `java/batch/BatchWorkflowImpl.java` sets both. Neither SDK hands the parent's memo to a child: both languages pass `steps_queue` on |
 | A limit on open children | A semaphore and one coroutine for each child | Real threads, 600 at most for each worker | One thread, a counter and `Workflow.await` |
 | Encrypted values | The failure's text is encrypted too | Only when asked | `CodecDataConverter(converter, codecs, true)`; `java/blocks/Codec.java` reads and writes what `python/blocks/codec.py` does, byte for byte |
@@ -154,6 +154,10 @@ each is handled in one shared place.
 | Which line runs now (the Live code page) | The paused coroutine's frame, a line of the `.py` file | The workflow thread's stack, a line of the `Impl.java` file | The same query, `code_line`; the page shows Python's source, so it keeps the Live code programs in Python for now |
 | Starting afresh (continue-as-new) | The next run keeps the memo | The next run starts with no memo | `ContinueAsNewOptions.setMemo` passes `steps_queue` and the title on (`java/agent/ConversationWorkflowImpl.java`) |
 | A schedule's run time limits that are not set | None is sent | `0s` is sent, which the service reads as no limit | Not made the same; `tests/test_agent_languages.py` reads `0s` as none |
+| An application failure as text | `str(error)` puts the type in front: `ModelRefused: the model refused the request: …` | `getOriginalMessage()` is the message alone | `java/agent/ConversationWorkflowImpl.java` puts the type in front, so a failed post's line in the conversation is the same |
+| The exit code of a program that was killed | Minus the signal: `-9` | 128 and the signal: `137` | `java/agent/Sandbox.java` gives `-9` for a tool it stopped because it printed too much |
+| The bytes of a value that is named by its SHA-256 | `json.dumps(value, ensure_ascii=False)`: `, ` and `: ` between the parts, every character as it is | Jackson writes no spaces | `Text.dumps(value, false, false)` in `java/agent/Blobs.java`, so a value has the same name, and is the same file, whichever language kept it |
+| A step that the worker does not have | `Activity function shop_order is not registered on this worker` | Words of its own, which also say `not registered` | Not made the same: the agent's own worker has no privileged step in either language, and `tests/test_agent_languages.py` checks both refuse one |
 | Ids of steps and timers in a history | 1, 2, 3, in order | Ids the SDK makes, which code cannot set | Not made the same: Java cannot replay `tests/histories/agent-*.json`, and the test checks where it stops |
 | Reading a history file | `WorkflowHistory.from_json` | `WorkflowExecutionHistory.fromJson` needs a JSON library that is not on the classpath | Protobuf's `JsonFormat` reads it (`java/agent/Check.java`) |
 | Two warnings on the worker's console | Not given | A stopped worker logs a cancelled wait with its stack trace; the test server takes no worker heartbeats | `java/blocks/Connect.java` cuts both loggers to errors |

@@ -2,10 +2,10 @@
  * The models the agent can use: where each one is, which one is the default, and how to ask one a question.
  * The part of `agent/models.py` that a step calls, in Java.
  *
- * `python/agent/providers.toml` knows the places that speak the chat-completions API, and are called directly. Cline's
- * library knows some two hundred more, and calls those (`Library`). `.env` says which of them are used, with which
- * models and keys. The default is `AGENT_MODEL`, or the first model, until a person or the monthly check (`Tune`)
- * chooses another; that choice is kept in `default-model.json` in the state folder, which both languages read.
+ * `python/agent/providers.toml` knows the places that speak the chat-completions API. `.env` says which of them are
+ * used, with which models and keys. The default is `AGENT_MODEL`, or the first model, until a person or the monthly
+ * check (`Tune`) chooses another; that choice is kept in `default-model.json` in the state folder, which both
+ * languages read.
  *
  * Asking a server what it has is only done for the pages, which do that in Python.
  *
@@ -27,10 +27,9 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
 
 /** The list of models, the default among them, and one question to one of them. */
 public final class Models {
@@ -40,6 +39,9 @@ public final class Models {
 
   /** Between a model's own name and what people call it: {@code local-model as Llama 3.3 70B}. */
   public static final String CALLED = " as ";
+
+  /** How long a streamed answer's connection may take to open, in seconds, as Python's client allows. */
+  public static final int CONNECT_SECONDS = 5;
 
   /** How long a model may take to answer one of the application's own small questions, in seconds. */
   public static final int ASK_SECONDS = 25;
@@ -101,24 +103,8 @@ public final class Models {
     /** Whether it takes settings for the chat template. */
     public boolean template;
 
-    /** Its id in Cline's library, when that is another one than here. */
-    public String cline = "";
-
-    /** Whether Cline's library calls it. The others are called directly. */
-    public boolean throughLibrary;
-
     /** Make an empty one, for its fields to be filled. */
     public Provider() {}
-
-    /**
-     * Look up what Cline's library knows about it: see {@code catalogue.mjs}.
-     *
-     * @return Its entry. Empty when the library does not know it.
-     */
-    public Map<String, Object> known() {
-      Map<String, Object> entry = Library.catalogue().get(cline.isEmpty() ? id : cline);
-      return entry == null ? new LinkedHashMap<>() : entry;
-    }
 
     /**
      * Name one of its settings.
@@ -127,7 +113,7 @@ public final class Models {
      * @return The setting's name, such as {@code GROQ_API_KEY}.
      */
     public String nameOf(String what) {
-      return Library.fieldSetting(id, what);
+      return fieldSetting(id, what);
     }
 
     /**
@@ -142,37 +128,16 @@ public final class Models {
       String given = called < 0 ? "" : entry.substring(called + CALLED.length());
       String last = served.substring(served.lastIndexOf('/') + 1);
       String plain = last.contains(":") ? last.substring(0, last.indexOf(':')) : last;
-      Map<String, Object> listed = new LinkedHashMap<>();
-      for (Object each : Text.list(known().get("models"))) {
-        if (served.equals(Text.map(each).get("id"))) {
-          listed = Text.map(each);
-          break;
-        }
-      }
-      Map<String, Object> price = Text.map(listed.get("price"));
-      String address = throughLibrary ? Library.address(id) : Settings.setting(nameOf("URL"), url);
       int reads = Integer.parseInt(Text.strip(Settings.setting(nameOf("READS"), "0")));
       Model made = new Model();
       made.id = local ? served : id + "/" + served;
       made.label = !given.isEmpty() ? given : local ? served : plain;
-      made.url = address.replaceAll("/+$", "");
-      made.reads = reads != 0 ? Integer.valueOf(reads) : whole(listed.get("reads"));
-      if (local) {
-        made.price = Arrays.asList(0.0, 0.0);
-      } else if (price.containsKey("output")) {
-        made.price = Arrays.asList(number(price.get("input")), number(price.get("output")));
-      }
+      made.url = Settings.setting(nameOf("URL"), url).replaceAll("/+$", "");
+      made.reads = reads != 0 ? Integer.valueOf(reads) : null;
+      made.price = local ? Arrays.asList(0.0, 0.0) : null;
       made.served = served;
       made.provider = this;
       return made;
-    }
-
-    private static Integer whole(Object value) {
-      return value instanceof Number ? Integer.valueOf(((Number) value).intValue()) : null;
-    }
-
-    private static Double number(Object value) {
-      return value instanceof Number ? Double.valueOf(((Number) value).doubleValue()) : null;
     }
   }
 
@@ -220,7 +185,7 @@ public final class Models {
      * @return The headers: its key, when it has one.
      */
     public Map<String, String> headers() {
-      String secret = provider.throughLibrary ? Library.token() : Settings.setting(provider.nameOf("API_KEY"), "");
+      String secret = Settings.setting(provider.nameOf("API_KEY"), "");
       Map<String, String> headers = new LinkedHashMap<>();
       if (!secret.isEmpty()) {
         headers.put("Authorization", "Bearer " + secret);
@@ -271,14 +236,13 @@ public final class Models {
   /**
    * List every place a model can come from, used or not.
    *
-   * @return The places in {@code providers.toml}, then the ones only Cline's library knows.
+   * @return The places in {@code providers.toml}.
    */
   public static synchronized List<Provider> providers() {
     if (places != null) {
       return places;
     }
     List<Provider> found = new ArrayList<>();
-    Set<String> covered = new LinkedHashSet<>();
     Object described;
     try {
       described = new TomlMapper().readValue(PROVIDERS_FILE.toFile(), Object.class);
@@ -297,19 +261,7 @@ public final class Models {
       provider.suggests = texts(entry.get("suggests"));
       provider.signed = Boolean.TRUE.equals(entry.get("signed"));
       provider.template = Boolean.TRUE.equals(entry.get("template"));
-      provider.cline = text(entry, "cline");
       found.add(provider);
-      covered.add(provider.cline.isEmpty() ? provider.id : provider.cline);
-    }
-    for (Map.Entry<String, Map<String, Object>> known : Library.catalogue().entrySet()) {
-      if (!covered.contains(known.getKey())) {
-        Provider provider = new Provider();
-        provider.id = known.getKey();
-        provider.label = String.valueOf(known.getValue().get("name"));
-        provider.key = !Text.truthy(known.getValue().get("free_of_key"));
-        provider.throughLibrary = true;
-        found.add(provider);
-      }
     }
     places = Collections.unmodifiableList(found);
     return places;
@@ -487,6 +439,67 @@ public final class Models {
       throw new Problem("ValueError", "the model's answer is not in the shape it was asked for");
     }
     return Text.map(answer);
+  }
+
+  /**
+   * Send a chat-completions request that asks for a stream, and read the answer as it is written.
+   *
+   * @param model The model, whose server gets the request.
+   * @param body The request, as {@code Model.prepared} made it.
+   * @param began When the clock started, by {@code System.nanoTime}.
+   * @param waiting What to do twice a second while the answer is awaited. What it throws ends the wait.
+   * @return The whole answer, and in {@code first} how many seconds its first word took.
+   * @throws Http.StatusError The server refused; its answer has been read, so its text can be shown.
+   * @throws Http.TransportError The server could not be reached, or stopped in the middle.
+   */
+  public static Streamed stream(Model model, Map<String, Object> body, long began, Runnable waiting) {
+    Streamed streamed = new Streamed();
+    RuntimeException[] unreadable = new RuntimeException[1];
+    try {
+      Http.stream(
+              model.url + "/chat/completions",
+              model.headers(),
+              json(body),
+              CONNECT_SECONDS,
+              line -> {
+                try {
+                  if (streamed.answer.take(line) && streamed.first == 0) {
+                    streamed.first = (System.nanoTime() - began) / 1e9;
+                  }
+                } catch (RuntimeException wrong) {
+                  unreadable[0] = wrong;
+                  throw wrong;
+                }
+              },
+              waiting)
+          .orRaise();
+    } catch (Http.TransportError error) {
+      throw unreadable[0] != null ? unreadable[0] : error;
+    }
+    return streamed;
+  }
+
+  /** A model's whole answer, and how long its first word took. */
+  public static final class Streamed {
+    /** The answer. */
+    public final Stream.Answer answer = new Stream.Answer();
+
+    /** Seconds until the first word, or 0 when it said nothing. */
+    public double first;
+
+    Streamed() {}
+  }
+
+  /**
+   * Name the setting that holds a field of a provider.
+   *
+   * @param providerId The provider's id, such as {@code groq}.
+   * @param path The field, such as {@code API_KEY}, or {@code apiKey} and {@code baseUrl} as the form names them.
+   * @return The setting's name, such as {@code GROQ_API_KEY}.
+   */
+  public static String fieldSetting(String providerId, String path) {
+    String field = path.equals("baseUrl") ? "url" : path.replaceAll("([a-z])([A-Z])", "$1_$2");
+    return (providerId + "_" + field).replaceAll("[^A-Za-z0-9]", "_").toUpperCase(Locale.ROOT);
   }
 
   /**

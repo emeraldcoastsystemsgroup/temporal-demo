@@ -1,9 +1,8 @@
 /*
- * The workflow that holds a whole conversation: the harness seen from outside. `ConversationWorkflow` of
- * `agent/workflows.py` in Java.
+ * The workflow that holds a whole conversation: `ConversationWorkflow` of `agent/workflows.py` in Java.
  *
- * It is the whole conversation, and every post is one activity, from the question to the response. What happens in
- * between is the harness's own business.
+ * A person's post arrives by the update `post`; the conversation starts a child `PostWorkflow` for it, waits for the
+ * answer, and keeps what the model has read so far for the next post. The update `stop` cancels the child.
  *
  * @author Roger Murphy <roger.murphy@emeraldcoastsystemsgroup.com>
  * @version 1.0.0
@@ -12,31 +11,31 @@ package agent;
 
 import agent.Shared.Conversation;
 import agent.Shared.Entry;
-import agent.Shared.Outcome;
 import agent.Shared.Post;
-import agent.Shared.Step;
+import agent.Shared.Reply;
 import blocks.Cancel;
 import blocks.Human;
 import blocks.Policy;
-import io.temporal.failure.ActivityFailure;
+import io.temporal.api.enums.v1.ParentClosePolicy;
+import io.temporal.api.enums.v1.WorkflowIdReusePolicy;
 import io.temporal.failure.ApplicationFailure;
 import io.temporal.failure.CanceledFailure;
+import io.temporal.failure.ChildWorkflowFailure;
 import io.temporal.failure.TemporalFailure;
 import io.temporal.workflow.CancellationScope;
+import io.temporal.workflow.ChildWorkflowOptions;
 import io.temporal.workflow.ContinueAsNewOptions;
 import io.temporal.workflow.TimerOptions;
 import io.temporal.workflow.Workflow;
 import io.temporal.workflow.WorkflowInit;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-/** One conversation. Its fields are what the run holds; the harness remembers what was said to the model. */
-public final class ConversationWorkflowImpl extends AsksPeople implements ConversationWorkflow {
-  /** The longest one whole post may take, in seconds. */
-  public static final int POST_SECONDS = 1800;
-
+/** One conversation. Its fields are what the run holds. */
+public final class ConversationWorkflowImpl implements ConversationWorkflow {
   /** How many lines of the conversation the next run of its workflow starts with. */
   public static final int KEEP_ENTRIES = 200;
 
@@ -66,7 +65,8 @@ public final class ConversationWorkflowImpl extends AsksPeople implements Conver
     Duration idle = Duration.ofSeconds(conversation.idleTimeoutSeconds);
     TimerOptions wait = TimerOptions.newBuilder().setSummary("Wait for the next post").build();
     while (true) {
-      if (!Workflow.await(idle, wait, () -> waiting != null)) {
+      // A post that is here already needs no wait: Python's wait returns at once then, and starts no timer.
+      if (waiting == null && !Workflow.await(idle, wait, () -> waiting != null)) {
         stage = "ended";
         return "ended after " + conversation.posts + " posts";
       }
@@ -102,58 +102,77 @@ public final class ConversationWorkflowImpl extends AsksPeople implements Conver
     return kept;
   }
 
-  /** Answer one post. When it fails or is stopped, that is written in the conversation, which goes on. */
+  /** Answer one post with its own workflow. When it fails or is stopped, that is written in the conversation. */
   private void answer(Post post) {
     stage = "answering post " + post.number;
     stopped = false;
+    // A child starts with the parent close policy and the id reuse Python sends, and a memo of its own: it is told
+    // too where this run's steps are asked for (`blocks.Policy`).
+    ChildWorkflowOptions.Builder options =
+        ChildWorkflowOptions.newBuilder()
+            .setWorkflowId(post.id())
+            .setParentClosePolicy(ParentClosePolicy.PARENT_CLOSE_POLICY_TERMINATE)
+            .setWorkflowIdReusePolicy(WorkflowIdReusePolicy.WORKFLOW_ID_REUSE_POLICY_ALLOW_DUPLICATE)
+            .setStaticSummary("Post " + post.number);
+    String elsewhere = Policy.stepsQueue();
+    if (elsewhere != null) {
+      options.setMemo(Collections.singletonMap(Policy.STEPS_QUEUE, (Object) elsewhere));
+    }
+    Reply reply;
     try {
-      Outcome outcome = untilDecided(new Step(post, 1), this::step);
-      log("assistant", outcome.response, post);
-    } catch (ActivityFailure | CanceledFailure error) {
+      reply = Workflow.newChildWorkflowStub(PostWorkflow.class, options.build()).run(post);
+    } catch (ChildWorkflowFailure | CanceledFailure error) {
       if (!Cancel.isCancel(error)) { // this post failed; the conversation goes on
-        Throwable cause = error.getCause() == null ? error : error.getCause();
-        String message =
-            cause instanceof TemporalFailure ? ((TemporalFailure) cause).getOriginalMessage() : cause.getMessage();
-        log("error", message, post);
+        log("error", reason(error), post);
         return;
       }
-      // What was cancelled can ask for nothing more in Java, so the harness is told apart from the cancel.
-      Cancel.afterwards(() -> letGo(post));
       if (!stopped) { // not this post, but the whole conversation was cancelled
         throw Cancel.cancelled(error);
       }
       log(Shared.STOPPED, Shared.STOPPED_TEXT, post);
+      return;
     }
-  }
-
-  /** Run one post as an activity. */
-  private Outcome step(Step step) {
-    String summary = "Post " + step.post.number + (step.answers.isEmpty() ? "" : ", continued");
-    return Policy.steps(Activities.class, POST_SECONDS, summary).answerPost(step);
+    conversation.context = reply.context;
+    log("assistant", reply.text, post);
   }
 
   /** Add a line to the conversation: {@code user}, {@code assistant}, {@code error} or {@code stopped}. */
   private void log(String kind, String text, Post post) {
-    conversation.log.add(new Entry(kind, text, post.number, post.model, post.harness));
+    conversation.log.add(new Entry(kind, text, post.number, post.model));
+  }
+
+  /** Find the words of the failure that ended a post: the innermost cause that says something. */
+  private static String reason(Throwable error) {
+    Throwable found = error;
+    for (Throwable cause = error.getCause(); cause != null && !words(cause).isEmpty(); cause = cause.getCause()) {
+      found = cause;
+      if (cause.getCause() == cause) {
+        break;
+      }
+    }
+    return words(found);
+  }
+
+  /** Write a failure as Python's {@code str()} writes it: an application failure with its type in front. */
+  private static String words(Throwable error) {
+    String said =
+        error instanceof TemporalFailure ? ((TemporalFailure) error).getOriginalMessage() : error.getMessage();
+    said = said == null ? "" : said;
+    String type = error instanceof ApplicationFailure ? ((ApplicationFailure) error).getType() : "";
+    return type == null || type.isEmpty() ? said : type + ": " + said;
   }
 
   @Override
-  public int post(String text, String model, String harness) {
-    String answers = model == null ? "" : model;
-    String with = harness == null ? "" : harness;
+  public int post(String text, String model) {
     conversation.posts += 1;
-    Post post = new Post(conversation.chat, conversation.posts, Text.strip(text));
-    post.view = Shared.OUTSIDE;
-    post.model = answers;
-    post.harness = with;
-    post.before = Shared.handedOver(conversation.log, with);
-    waiting = post;
-    log("user", post.text, post);
-    return post.number;
+    waiting = new Post(conversation.chat, conversation.posts, Text.strip(text), model == null ? "" : model,
+        conversation.context);
+    log("user", waiting.text, waiting);
+    return waiting.number;
   }
 
   @Override
-  public void mayPost(String text, String model, String harness) {
+  public void mayPost(String text, String model) {
     if (text == null || Text.strip(text).isEmpty()) {
       throw ApplicationFailure.newFailure("write something first", Human.REFUSED);
     }

@@ -24,7 +24,6 @@ import time
 from dataclasses import dataclass, replace
 from pathlib import Path
 
-from agent.models import needs_library
 from blocks.settings import setting
 
 from . import languages
@@ -36,8 +35,7 @@ COMMANDS = {
     "purchases": ["purchase.worker"],
     "pipeline": ["pipeline.worker"],
     "agent": ["agent.worker"],
-    "harness": ["agent.harness"],
-    "library": ["agent.library"],
+    "agent-privileged": ["agent.worker", "--privileged"],
     "invoices-v1": ["releases.worker", "--build", "v1"],
     "invoices-v2": ["releases.worker", "--build", "v2"],
     "payroll": ["payroll.worker"],
@@ -60,9 +58,8 @@ COMMANDS = {
 
 ``languages.py`` makes another language's command from the same entry.
 
-Four are not workers but systems that workers talk to, started and crashed the same way: the agent harness, the
-service that calls models through Cline's library, the ledger, which is the finance system outside the cluster, and the
-partner, whose service takes only a few requests a second.
+Two are not workers but systems that workers talk to, started and crashed the same way: the ledger, which is the
+finance system outside the cluster, and the partner, whose service takes only a few requests a second.
 """
 
 NAME_PREFIX = {
@@ -70,8 +67,7 @@ NAME_PREFIX = {
     "purchases": "b",
     "pipeline": "p",
     "agent": "a",
-    "harness": "h",
-    "library": "m",
+    "agent-privileged": "ap",
     "invoices-v1": "v1-",
     "invoices-v2": "v2-",
     "payroll": "k",
@@ -387,11 +383,6 @@ class WorkerPool:
             self.start(kind, language=languages.DEFAULT)
             missing += 1
         return missing
-
-    def ensure_library(self) -> None:
-        """Start the service that calls models through Cline's library, if a model that is switched on needs it."""
-        if needs_library():
-            self.ensure("library")
 
     def stop_all(self, kind: str, language: str | None = None) -> None:
         """Drain every worker of one kind in one language.

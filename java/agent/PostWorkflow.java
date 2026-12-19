@@ -15,19 +15,18 @@ import io.temporal.workflow.WorkflowInterface;
 import io.temporal.workflow.WorkflowMethod;
 
 /**
- * From inside: one post. Each agentic turn is an activity.
+ * One post: the agentic loop, from the person's words to the model's answer.
  *
- * <p>Temporal sees each trip round the harness's loop, so it can retry one, time one, count them, and wait between
- * two of them. A person allows or declines what the agent asks for through the shared {@code decide} update (from
- * {@code AsksAPerson}).
+ * <p>Each model call is an activity and each tool is one. A person allows or declines a tool that changes something
+ * through the shared {@code decide} update (from {@code AsksAPerson}).
  */
 @WorkflowInterface
 public interface PostWorkflow extends AsksAPerson {
   /**
-   * Answer the post. When the workflow is cancelled, the harness is told to let go of it first.
+   * Go round the loop until the model answers without asking for a tool.
    *
-   * @param post The post being answered.
-   * @return The response, the number of turns and the tokens used.
+   * @param post The post, and the conversation so far.
+   * @return The answer, the number of model calls, the tokens, and the conversation with this post in it.
    */
   @WorkflowMethod(name = "PostWorkflow")
   Reply run(Post post);
@@ -35,7 +34,7 @@ public interface PostWorkflow extends AsksAPerson {
   /**
    * Where the post is now.
    *
-   * @return {@code starting}, {@code turn 2}, or {@code answered}.
+   * @return {@code starting}, {@code turn 2: the model}, {@code turn 2: shell: ls}, or {@code answered}.
    */
   @QueryMethod(name = "stage")
   String stage();

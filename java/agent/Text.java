@@ -227,8 +227,13 @@ public final class Text {
     return value instanceof String ? (String) value : repr(value);
   }
 
-  /** Write a value as Python's {@code repr()} does. */
-  private static String repr(Object value) {
+  /**
+   * Write a value as Python's {@code repr()} does.
+   *
+   * @param value A value read from JSON.
+   * @return Its text: {@code None}, {@code 'a text'}, {@code [1, 2.5]}.
+   */
+  public static String repr(Object value) {
     if (value == null) {
       return "None";
     }
@@ -317,18 +322,31 @@ public final class Text {
    * @return The JSON.
    */
   public static String dumps(Object value, boolean sorted) {
+    return dumps(value, sorted, true);
+  }
+
+  /**
+   * Write a value as JSON the way Python's {@code json.dumps(value, ensure_ascii=ascii)} does.
+   *
+   * @param value A value read from JSON, or made of maps, lists, texts, numbers and truth values.
+   * @param sorted Whether an object's names are put in order, as {@code sort_keys=True} does.
+   * @param ascii Whether every character outside ASCII is written as {@code \\uXXXX}. Without it, only the
+   *     characters that JSON does not take as they are.
+   * @return The JSON.
+   */
+  public static String dumps(Object value, boolean sorted, boolean ascii) {
     StringBuilder made = new StringBuilder();
-    write(value, sorted, made);
+    write(value, sorted, ascii, made);
     return made.toString();
   }
 
-  private static void write(Object value, boolean sorted, StringBuilder made) {
+  private static void write(Object value, boolean sorted, boolean ascii, StringBuilder made) {
     if (value == null) {
       made.append("null");
     } else if (value instanceof Boolean) {
       made.append((Boolean) value ? "true" : "false");
     } else if (value instanceof String) {
-      string((String) value, made);
+      string((String) value, ascii, made);
     } else if (value instanceof Double || value instanceof Float || value instanceof BigDecimal) {
       double number = ((Number) value).doubleValue();
       made.append(
@@ -341,7 +359,7 @@ public final class Text {
       String between = "";
       for (Object part : (List<?>) value) {
         made.append(between);
-        write(part, sorted, made);
+        write(part, sorted, ascii, made);
         between = ", ";
       }
       made.append(']');
@@ -355,18 +373,18 @@ public final class Text {
       String between = "";
       for (String name : names) {
         made.append(between);
-        string(name, made);
+        string(name, ascii, made);
         made.append(": ");
-        write(object.get(name), sorted, made);
+        write(object.get(name), sorted, ascii, made);
         between = ", ";
       }
       made.append('}');
     } else {
-      string(String.valueOf(value), made);
+      string(String.valueOf(value), ascii, made);
     }
   }
 
-  private static void string(String text, StringBuilder made) {
+  private static void string(String text, boolean ascii, StringBuilder made) {
     made.append('"');
     for (int at = 0; at < text.length(); at++) {
       char character = text.charAt(at);
@@ -382,7 +400,7 @@ public final class Text {
         made.append("\\b");
       } else if (character == '\f') {
         made.append("\\f");
-      } else if (character < 0x20 || character > 0x7e) {
+      } else if (character < 0x20 || (ascii && character > 0x7e)) {
         made.append(String.format("\\u%04x", (int) character));
       } else {
         made.append(character);

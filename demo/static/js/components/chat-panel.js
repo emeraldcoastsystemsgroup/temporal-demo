@@ -1,13 +1,12 @@
 /**
- * <chat-panel>: a conversation with the agent, wrapped by Temporal in one of two ways, from inside or from outside.
- * Each way keeps its own conversation, so switching between them compares the two. The conversation lives in
- * Temporal, not in this page: reload the page in the middle of an answer, and it carries on.
+ * <chat-panel>: a conversation with the agent. The conversation is a workflow, and each post a workflow of its own that
+ * goes round the agent's loop. It lives in Temporal, not in this page: reload the page in the middle of an answer, and
+ * it carries on.
  *
- * Fires "chat" with { view, chat, busy, harness } whenever that changes, and "post" with { view, chat, number } when a
- * post starts or is selected. "answers" says which harness and which model answer from here on: { harness, model }. The
- * two lists beside the button change them at any time: what was said so far stays, and the next post goes to the others.
- * The page gives it the process view (`process`), for the approval buttons, and the harness's newest turn (`live`), for
- * the text as it is written.
+ * Fires "chat" with { chat, busy } whenever that changes, and "post" with { chat, number } when a post starts or is
+ * selected. "answers" says which model answers from here on: { model }. The list beside the button changes it at any
+ * time: what was said so far stays, and the next post goes to the other model. The page gives it the process view
+ * (`process`), for the approval buttons, and the newest turn (`live`), for the text the model wrote.
  *
  * @author Roger Murphy <roger.murphy@emeraldcoastsystemsgroup.com>
  * @version 1.0.0
@@ -15,25 +14,14 @@
 import "./provider-settings.js";
 import { api, every } from "../lib/api.js";
 import { button, choice, el, prose, render } from "../lib/dom.js";
-import { harnessOptions, modelOptions, nameOf } from "../lib/models.js";
+import { modelOptions, nameOf } from "../lib/models.js";
 
-/** The two ways to put Temporal around the agent. */
-export const VIEWS = {
-  inside: { label: "From inside", says: "One post is the workflow. Each agentic turn is an activity." },
-  outside: {
-    label: "From outside",
-    says: "The conversation is the workflow. Each post, with its response, is an activity.",
-  },
-};
-
-/** The conversation, the switch between the two views, and the box to write in. */
+/** The conversation, and the box to write in. */
 class ChatPanel extends HTMLElement {
-  view = "inside";
-  chats = {};
+  chat = null;
 
   /** Build the panel and start following the conversation. */
   async connectedCallback() {
-    this.switch = el("div", "views");
     this.log = el("div", "log");
     this.status = el("p", "note small");
     this.input = el("textarea");
@@ -47,7 +35,7 @@ class ChatPanel extends HTMLElement {
     });
     this.send = button("Post", "primary", () => this.#submit());
     this.halt = button("Stop", "danger", () => this.#halt());
-    this.halt.title = "Cancels the answer in Temporal, and tells the harness to stop";
+    this.halt.title = "Cancels the post's workflow in Temporal; the conversation goes on";
     const form = el("div", "form");
     const row = el("div", "row");
     this.choices = el("div", "row choices");
@@ -64,10 +52,9 @@ class ChatPanel extends HTMLElement {
       delete this.choices.dataset.key;
       this.#draw();
     });
-    render(this, this.switch, this.log, this.status, form, this.providers);
+    render(this, this.log, this.status, form, this.providers);
     this.settings = await api("/api/chat");
     if (this.settings.sandbox) this.note = `The chat is off. ${this.settings.sandbox}`;
-    else if (!this.settings.harness) this.note = "No harness is installed. Run: python -m agent.install";
     else if (!this.settings.models.length)
       this.note = "The chat needs a model. Name one in .env (see docs/AGENT.md), then load this page again.";
     this.#draw();
@@ -79,26 +66,19 @@ class ChatPanel extends HTMLElement {
     this.stop?.();
   }
 
-  /** The id of this view's conversation, or null when there is none yet. */
-  get chat() {
-    return this.chats[this.view] || null;
-  }
-
   /**
-   * Show a conversation, or an empty one, in one of the two views.
+   * Show a conversation, or an empty one.
    *
-   * @param {string} view `inside` or `outside`.
    * @param {?string} chat The conversation's id.
    */
-  async open(view, chat) {
-    this.view = view;
-    this.chats[view] = chat;
+  async open(chat) {
+    this.chat = chat;
     this.state = null;
     this.waiting = null;
     this.process = null;
     this.live = null;
     this.drawn = "";
-    this.picked = {}; // the harness and the model a person chose for this conversation
+    this.picked = {}; // the model a person chose for this conversation
     this.#changed();
     if (chat) await this.refresh();
     if (this.state) this.#select(this.state.posts);
@@ -109,10 +89,10 @@ class ChatPanel extends HTMLElement {
 
   /** Read the conversation from Temporal again. */
   async refresh() {
-    const { view, chat } = this;
+    const { chat } = this;
     if (!chat) return;
-    const state = await api(`/api/chat/${view}/${chat}`);
-    if (view !== this.view || chat !== this.chat) return;
+    const state = await api(`/api/chat/${chat}`);
+    if (chat !== this.chat) return;
     this.state = state;
     if (this.waiting && state.posts >= this.waiting.number) this.waiting = null;
     this.#changed();
@@ -130,7 +110,7 @@ class ChatPanel extends HTMLElement {
   }
 
   /**
-   * Take the harness's newest turn.
+   * Take the newest turn.
    *
    * @param {?Object} turn The turn, with the text written so far.
    */
@@ -144,15 +124,10 @@ class ChatPanel extends HTMLElement {
     return this.picked?.model || this.#last("model") || this.settings?.default;
   }
 
-  /** The harness that gets the next post, chosen in the same way. */
-  get harness() {
-    return this.picked?.harness || this.#last("harness") || this.settings?.harness;
-  }
-
   /**
    * Find who answered the newest post.
    *
-   * @param {string} what `model` or `harness`.
+   * @param {string} what `model`.
    * @returns {string|undefined} Its id.
    */
   #last(what) {
@@ -171,16 +146,16 @@ class ChatPanel extends HTMLElement {
    */
   async #submit(text = this.input.value.trim()) {
     if (!text || this.busy) return;
-    const { view, chat, model, harness } = this;
-    this.waiting = { text, number: Infinity, harness };
+    const { chat, model } = this;
+    this.waiting = { text, number: Infinity };
     this.note = "";
     this.input.value = "";
     this.live = null;
     this.#draw();
     try {
-      const sent = await api("/api/chat/posts", { method: "POST", body: { view, chat, text, model, harness } });
-      this.waiting = { text, number: sent.number, harness };
-      this.chats[view] = sent.chat;
+      const sent = await api("/api/chat/posts", { method: "POST", body: { chat, text, model } });
+      this.waiting = { text, number: sent.number };
+      this.chat = sent.chat;
       this.#changed();
       this.#select(sent.number);
     } catch (error) {
@@ -193,7 +168,7 @@ class ChatPanel extends HTMLElement {
 
   /** Stop the answer that is on its way. */
   async #halt() {
-    await api(`/api/chat/${this.view}/${this.chat}/stop`, { method: "POST" });
+    await api(`/api/chat/${this.chat}/stop`, { method: "POST" });
     await this.refresh();
   }
 
@@ -205,25 +180,21 @@ class ChatPanel extends HTMLElement {
   #select(number) {
     this.selected = number;
     this.#mark();
-    this.dispatchEvent(
-      new CustomEvent("post", { detail: { view: this.view, chat: this.chat, number }, bubbles: true }),
-    );
+    this.dispatchEvent(new CustomEvent("post", { detail: { chat: this.chat, number }, bubbles: true }));
   }
 
-  /** Tell the page which conversation is shown, whether it is busy, and which harness has its newest post. */
+  /** Tell the page which conversation is shown, and whether it is busy. */
   #changed() {
-    const { view, chat, busy } = this;
-    const harness = this.waiting?.harness || this.#last("harness") || "";
-    this.dispatchEvent(new CustomEvent("chat", { detail: { view, chat, busy, harness }, bubbles: true }));
+    const { chat, busy } = this;
+    this.dispatchEvent(new CustomEvent("chat", { detail: { chat, busy }, bubbles: true }));
   }
 
   /** Draw the conversation again, if it changed. */
   #draw() {
     if (!this.settings) return;
-    this.#drawSwitch();
     this.#drawChoices();
     const entries = this.state?.log || [];
-    const key = JSON.stringify([this.view, this.chat, entries.length, this.waiting?.text, this.busy]);
+    const key = JSON.stringify([this.chat, entries.length, this.waiting?.text, this.busy]);
     if (key !== this.drawn) {
       this.drawn = key;
       const bubbles = entries.map((entry) => this.#bubble(entry));
@@ -242,39 +213,18 @@ class ChatPanel extends HTMLElement {
     this.status.textContent = this.note || (ended ? "This conversation has ended. Start a new one." : "");
   }
 
-  /** Draw the switch between the two views. */
-  #drawSwitch() {
-    if (this.switch.dataset.view === this.view) return;
-    this.switch.dataset.view = this.view;
-    const row = el("div", "switch");
-    for (const [view, { label }] of Object.entries(VIEWS)) {
-      const choice = button(label, view === this.view ? "chosen" : "", () => this.open(view, this.chats[view] || null));
-      choice.setAttribute("aria-pressed", String(view === this.view));
-      row.append(choice);
-    }
-    render(this.switch, row, el("p", "small", VIEWS[this.view].says));
-  }
-
-  /** Draw the lists of harnesses and models, with the ones that answer next. */
+  /** Draw the list of models, with the one that answers next. */
   #drawChoices() {
-    const { harness, model } = this;
-    const { harnesses, models } = this.settings;
-    const key = `${harness} ${model}`;
-    if (this.choices.dataset.key === key) return;
-    this.choices.dataset.key = key;
-    const pick = (what) => (id) => {
-      this.picked = { ...this.picked, [what]: id };
+    const { model } = this;
+    const { models } = this.settings;
+    if (this.choices.dataset.key === model) return;
+    this.choices.dataset.key = model;
+    const pick = (id) => {
+      this.picked = { ...this.picked, model: id };
       this.#drawChoices();
     };
-    render(
-      this.choices,
-      choice(harnessOptions(harnesses), harness, "The harness that answers the next post", pick("harness")),
-      choice(modelOptions(models), model, "The model that answers the next post", pick("model")),
-    );
-    const detail = {
-      harness: harnesses.find(({ id }) => id === harness),
-      model: models.find(({ id }) => id === model),
-    };
+    render(this.choices, choice(modelOptions(models), model, "The model that answers the next post", pick));
+    const detail = { model: models.find(({ id }) => id === model) };
     this.dispatchEvent(new CustomEvent("answers", { detail, bubbles: true }));
   }
 
@@ -336,9 +286,9 @@ class ChatPanel extends HTMLElement {
     return bubble;
   }
 
-  /** Whether more than one harness or model has answered in this conversation. */
+  /** Whether more than one model has answered in this conversation. */
   #changedHands() {
-    const answered = this.state.log.filter(({ kind }) => kind !== "user").map(({ harness, model }) => harness + model);
+    const answered = this.state.log.filter(({ kind }) => kind !== "user").map(({ model }) => model);
     return new Set(answered).size > 1;
   }
 
@@ -346,11 +296,10 @@ class ChatPanel extends HTMLElement {
    * Say who gave an answer.
    *
    * @param {Object} entry The answer.
-   * @returns {string} The harness and the model.
+   * @returns {string} The model.
    */
-  #who({ harness, model }) {
-    const { harnesses, models } = this.settings;
-    return [harness && nameOf(harnesses, harness), model && nameOf(models, model)].filter(Boolean).join(" with ");
+  #who({ model }) {
+    return model ? nameOf(this.settings.models, model) : "";
   }
 
   /**

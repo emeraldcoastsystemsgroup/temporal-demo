@@ -915,19 +915,19 @@ a:focus-visible {
   outline-offset: 1px;
 }
 
-/* What the harness is doing */
-harness-view {
+/* What the agent is doing */
+turns-view {
   display: block;
   max-height: 420px;
   min-height: 120px;
   overflow-y: auto;
 }
-harness-view section + section {
+turns-view section + section {
   margin-top: 12px;
   padding-top: 12px;
   border-top: 1px solid var(--line-soft);
 }
-harness-view .thinking {
+turns-view .thinking {
   margin: 8px 0;
   padding: 8px 10px;
   border-left: 3px solid var(--line);
@@ -936,22 +936,22 @@ harness-view .thinking {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-harness-view .answer,
+turns-view .answer,
 stored-view .answer {
   margin: 8px 0;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-harness-view .tool {
+turns-view .tool {
   margin: 8px 0;
 }
-harness-view code {
+turns-view code {
   font: 12px/1.45 var(--mono);
   overflow-wrap: anywhere;
   min-width: 0;
   flex: 1;
 }
-harness-view pre,
+turns-view pre,
 workspace-view pre,
 stored-view pre {
   margin: 6px 0 0;

@@ -1,11 +1,11 @@
 /**
- * <context-view>: what goes back and forth between the harness and the model. It shows the context that is loaded now,
- * message by message and in full, with a line where each turn of the newest post began: that turn sent everything above
- * its line. What follows came back, or was added by the harness, and is sent along with the next turn.
+ * <context-view>: what goes back and forth between the workflow and the model. It shows the context the model read last,
+ * message by message and in full, with a line where each turn of the newest post began: that turn sent
+ * everything above its line. What follows came back from the model or from a tool, and is sent along with the next turn.
+ * The context is kept beside Temporal's history, which holds a reference to it.
  *
- * `follow(view, chat)` chooses the conversation. Set `turns` to the harness's turns of the newest post, for what each
- * cost and the text being written; `asks` to the harness that has that post; `reads` to the most tokens the model can
- * read; `busy` while it is answering.
+ * `follow(chat)` chooses the conversation. Set `turns` to the newest post's turns, for what each cost; `reads` to the
+ * most tokens the model can read; `busy` while it is answering.
  *
  * @author Roger Murphy <roger.murphy@emeraldcoastsystemsgroup.com>
  * @version 1.0.0
@@ -23,9 +23,9 @@ const WHO = {
   tool: "Tool result",
 };
 /** Where an answer came from, once it is complete. */
-const FROM = { assistant: "from the model", tool: "from the harness" };
+const FROM = { assistant: "from the model", tool: "from a tool" };
 /** What an unfinished turn waits for. */
-const STATE = { asks: "waits for a person", running: "its tool is running" };
+const STATE = { asks: "waits for a person", running: "its tool is running", waiting: "its tools are next" };
 const tokens = (count) => `${Math.round(count).toLocaleString()} tokens`;
 const sum = (rows, key) => rows.reduce((total, row) => total + row[key], 0);
 
@@ -48,10 +48,9 @@ class ContextView extends HTMLElement {
   /**
    * Show another conversation.
    *
-   * @param {string} view `inside` or `outside`.
    * @param {?string} chat The conversation's id.
    */
-  follow(view, chat) {
+  follow(chat) {
     this.stop?.();
     this.#turns = [];
     this.#open.clear();
@@ -60,13 +59,13 @@ class ContextView extends HTMLElement {
     this.last = this.drawn = "";
     this.#clear();
     if (!chat) return;
-    this.path = `/api/chat/${view}/${chat}/context`;
+    this.path = `/api/chat/${chat}/context`;
     let tick = 0;
     this.stop = every(400, () => (this.busy || tick++ % 8 === 0 ? this.#refresh() : null));
   }
 
   /**
-   * Take the harness's turns of the newest post.
+   * Take the turns of the newest post.
    *
    * @param {Object[]} turns The turns, oldest first.
    */
@@ -85,7 +84,7 @@ class ContextView extends HTMLElement {
   /** Ask for the loaded context, and redraw if it changed. */
   async #refresh() {
     const path = this.path;
-    const { source, text } = await api(`${path}?harness=${this.asks ?? ""}`);
+    const { source, text } = await api(path);
     if (path !== this.path || !text || (text === this.last && source === this.source)) return;
     this.last = text;
     this.source = source;
@@ -139,12 +138,9 @@ class ContextView extends HTMLElement {
     }
     render(
       this.meter,
-      el("p", "total", `Context loaded now: ${exact ? "" : "about "}${tokens(total)}${share}`),
+      el("p", "total", `Context sent last: ${exact ? "" : "about "}${tokens(total)}${share}`),
       bar,
       legend,
-      this.source === "temporal"
-        ? el("p", "small muted", "The harness has restarted, so this is the last context Temporal stored.")
-        : null,
     );
   }
 
@@ -251,7 +247,7 @@ class ContextView extends HTMLElement {
  * count, or there is none yet, they are weighed by their length.
  *
  * @param {Object[]} rows The messages. Their tokens are filled in.
- * @param {Object[]} turns The harness's turns, with the tokens each sent and received.
+ * @param {Object[]} turns The turns, with the tokens each sent and received.
  * @param {number[]} places Where each turn's answer is in the context; -1 when it is not there yet.
  */
 function weigh(rows, turns, places) {

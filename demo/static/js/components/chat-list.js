@@ -1,6 +1,6 @@
 /**
  * <chat-list>: the conversations with the agent that Temporal still has, newest first. Pressing one fires
- * "open-chat" with { view, chat }. Set `selected` to the same two values to highlight one.
+ * "open-chat" with { chat }. Set `selected` to the same to highlight one.
  *
  * @author Roger Murphy <roger.murphy@emeraldcoastsystemsgroup.com>
  * @version 1.0.0
@@ -23,10 +23,10 @@ class ChatList extends HTMLElement {
   /**
    * Highlight the conversation that is open.
    *
-   * @param {{view: string, chat: ?string}} opened Its view and id.
+   * @param {{chat: ?string}} opened Its id.
    */
-  set selected({ view, chat }) {
-    this.opened = `${view} ${chat}`;
+  set selected({ chat }) {
+    this.opened = chat;
     this.#mark();
   }
 
@@ -45,17 +45,17 @@ class ChatList extends HTMLElement {
   /**
    * Draw one conversation.
    *
-   * @param {Object} entry Its view, id, title, beginning and state.
+   * @param {Object} entry Its id, title, beginning and state.
    * @returns {HTMLElement} The list item.
    */
-  #entry({ view, chat, title, started, open }) {
+  #entry({ chat, title, started, open }) {
     const item = el("li");
     const choice = button("", "", () => {
-      this.dispatchEvent(new CustomEvent("open-chat", { detail: { view, chat }, bubbles: true }));
+      this.dispatchEvent(new CustomEvent("open-chat", { detail: { chat }, bubbles: true }));
     });
-    choice.dataset.chat = `${view} ${chat}`;
+    choice.dataset.chat = chat;
     choice.title = title;
-    const facts = [day(started), view === "inside" ? "from inside" : "from outside", open ? "" : "ended"];
+    const facts = [day(started), open ? "" : "ended"];
     choice.append(el("span", "title", title), el("span", "small muted", facts.filter(Boolean).join(" · ")));
     item.append(choice);
     return item;

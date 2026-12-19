@@ -41,13 +41,13 @@ sudo usermod -aG docker $USER     # then sign out and in again, so that your use
 
 * Docker must run as root (rootful, the default of these packages): the Kubernetes container is privileged, which
   rootless Docker does not allow.
-* These ports must be free: 7233 and 8233 (Temporal), 5678 (n8n), 3300 (tickets), 26443 (Kubernetes), 8400 (these pages) and 8420
-  (models called through Cline's library, when Cline is installed).
+* These ports must be free: 7233 and 8233 (Temporal), 5678 (n8n), 3300 (tickets), 26443 (Kubernetes) and 8400 (these
+  pages).
   `./bin/demo` says which one is taken when one is.
 * The chat also needs bubblewrap and, on Ubuntu 24.04 or later, an
   [AppArmor profile](docs/AGENT.md#let-bubblewrap-make-its-sandbox) for it. Without them the chat is off and says why.
-* `./bin/demo` creates `.venv`, installs the pinned Python libraries, and downloads the pinned Temporal CLI and the
-  chat's harness, each checked by its SHA-256. `DEMO_PYTHON=python3.12 ./bin/demo` selects another Python.
+* `./bin/demo` creates `.venv`, installs the pinned Python libraries, and downloads the pinned Temporal CLI, checked by
+  its SHA-256. `DEMO_PYTHON=python3.12 ./bin/demo` selects another Python.
 * macOS needs a Linux virtual machine: the demonstrations use Linux process controls and a Linux sandbox.
 
 </details>
@@ -124,9 +124,10 @@ same Python steps and ending on the same adapter.
 
 ![The agent asks before it places an order](docs/agent-chat.webp)
 
-An existing coding agent, unchanged, in a sandbox without a network. Temporal is put around its loop, from inside
-(each turn is a step) or from outside (each post is a step), and the page shows what each stores and what each repeats
-after a crash. [The chat, the sandbox and the models](docs/AGENT.md)
+An agent whose loop is a workflow: each model call and each tool is an activity, so a crash repeats only the step it
+cut off, and a model that is down is retried by Temporal's policy. Its tools run in a sandbox without a network, an
+order waits for a person and runs on a task queue of its own, and the context is kept beside the history, which holds a
+reference to it. [The chat, the sandbox and the models](docs/AGENT.md)
 
 ### Performance: where the time went
 
@@ -216,8 +217,8 @@ The pages listen on 127.0.0.1 only. They answer only at `localhost` or `127.0.0.
 - **Workflow code is checked against real histories before release.** `python/releases/check.py` does it for a running
   process; a build would do it for a sample of them.
 - **Long-lived workflows continue as new.** A conversation and a subscription start a fresh run when Temporal
-  suggests it, between two posts or two months, so their histories stay short. One value, such as an agentic turn's
-  stored context, is limited to 2 MB; a turn above it ends with that reason instead of being retried (see
+  suggests it, between two posts or two months, so their histories stay short. One value is limited to 2 MB, so the
+  agent's context, which only grows, is kept beside the history, and the history holds a reference to it (see
   [The agent chat](docs/AGENT.md)).
 - **Updates finish before a workflow does.** A subscription that ends waits for the updates it accepted, and refuses
   new ones.
@@ -234,7 +235,7 @@ The pages listen on 127.0.0.1 only. They answer only at `localhost` or `127.0.0.
 | [Business processes](docs/BUSINESS.md) | The processes, the services and their faults, Kubernetes, n8n and scripts |
 | [Distributed systems](docs/DISTRIBUTED.md) | A split network, a power cut, a rush, fairness and limits: what was measured, and what it teaches |
 | [Integrations](docs/INTEGRATIONS.md) | Tickets worked on by a workflow, and the connector that reads a product's own API description |
-| [The agent chat](docs/AGENT.md) | The two views, the hooks, the sandbox, the harnesses and the models |
+| [The agent chat](docs/AGENT.md) | The loop as a workflow, a person's say, the large values, the sandbox and the models |
 | [Performance](docs/PERFORMANCE.md) | Where the time goes, comparing models, choosing the default |
 | [A training run that can go back](docs/TRAINING.md) | A LoRA on a small language model, trained from a Delta Lake table with checkpoints: what the table keeps, what the run adds, the page, and what was measured |
 | [One demo, two languages](docs/LANGUAGES.md) | The workflows and steps in Python and in Java: how to run either, what is written so far, how the two are kept the same, and where the SDKs differ |

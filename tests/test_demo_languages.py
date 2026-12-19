@@ -240,7 +240,7 @@ def test_a_part_runs_in_java_only_when_all_of_it_is_written_and_built(java_built
 def test_what_is_there_once_has_no_language(java_built: Callable[..., None]) -> None:
     java_built("tour.Worker", "training.Worker", "agent.Worker")
     languages.choose("java")
-    for kind in ("harness", "library", "ledger", "partner", "training-gpu"):
+    for kind in ("ledger", "partner", "training-gpu"):
         assert languages.part_of(kind) is None and languages.of(kind) is languages.FIRST
         with pytest.raises(ValueError, match="is there once, in Python"):
             languages.launch(kind, "x1", JAVA)
@@ -644,10 +644,10 @@ def test_the_pool_starts_in_python_what_java_does_not_have_and_never_a_program_t
     said: list[str] = []
     languages.choose("java", said.append)
     assert pool.start("purchases").language == "python" and said == [NOT_WRITTEN]
-    assert pool.start("harness").language == "python" and said == [NOT_WRITTEN], "nothing to say: it is there once"
+    assert pool.start("ledger").language == "python" and said == [NOT_WRITTEN], "nothing to say: it is there once"
     with pytest.raises(ValueError, match="a purchases worker is not written in Java yet"):
         pool.start("purchases", language="java")
-    assert [worker.kind for worker in pool.live()] == ["harness", "purchases"]
+    assert [worker.kind for worker in pool.live()] == ["ledger", "purchases"]
 
 
 @pytest.mark.parametrize(
@@ -661,7 +661,8 @@ def test_the_pool_starts_in_python_what_java_does_not_have_and_never_a_program_t
         (["java", "-cp", "/x/lib/*", "business.Worker", "--role", "general"], None),
         (["java", "-cp", "/x/lib/*", "tour.Start", "--amount", "50"], None),
         (["java", "-Xmx384m", "-cp", "/x/lib/*", "tour.Worker", "--queue", "tour.worker-test-1"], None),
-        (["node", "/x/python/agent/cline/serve.mjs"], ("library", "python")),
+        (["/x/.venv/bin/python", "-u", "-m", "agent.worker", "--privileged"], ("agent-privileged", "python")),
+        (["/x/.venv/bin/python", "-u", "-m", "agent.worker", "--name", "a2"], ("agent", "python")),
         ([], None),
     ],
 )
@@ -807,7 +808,7 @@ async def test_the_pages_list_the_languages_with_what_each_has_and_why_not(
     python, java = listed
     assert (python["key"], python["title"], python["suffix"], python["available"]) == ("python", "Python", "", True)
     assert {"orders", "purchases", "finance", "training"} <= set(python["kinds"]) and python["without"] == []
-    assert "harness" not in python["kinds"], "what is there once is no language's"
+    assert "ledger" not in python["kinds"], "what is there once is no language's"
     assert (java["key"], java["title"], java["suffix"], java["available"], java["missing"]) == (
         "java",
         "Java",

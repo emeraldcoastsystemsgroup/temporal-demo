@@ -25,7 +25,7 @@ no prefix: `from tour.shared import connect`, `python -m tour.worker`.
 | `python/tickets/` | Tickets worked on by a workflow: the workflow and its sweep, the way from a webhook to it (`door.py`), and what prepares the ticket system (`attach.py`) |
 | `python/busy/` | Two queues with too much to do: jobs of two customers, and prices from a partner that refuses more than five requests a second |
 | `python/script/` | An ordinary release script (`release.py`), its functions as activities, and the workflow that calls them |
-| `python/agent/` | The AI agent: OpenCode's settings and hooks (`opencode/`), the harnesses that are programs (`programs.py`, `sessions.py`), the sandbox (`sandbox.py`, `box/`), the process they all run in (`harness.py`), their way out (`gateway.py`, `dialects.py`), the two views (`workflows.py`, `activities.py`) and the order commands (`shop.py`); what the views, the harness and the page share (`shared.py`); how a worker or the page reaches a harness (`client.py`); the small server that starts the harnesses that are programs (`runner.py`); one piece of work of a harness, joined by a repeated attempt (`work.py`); the record of a harness's run (`record.py`) and its output read as it comes (`stream.py`); the models and harnesses to choose from (`providers.toml`, `models.py`, `harnesses.py`), the actions and their outcomes (`actions.py`), the record read back (`history.py`) and counted (`analysis.py`), the comparison (`rerun.py`, `compare.py`) and the monthly check (`tune.py`) |
+| `python/agent/` | The AI agent, whose loop is a workflow: the conversation and the loop of each post (`workflows.py`), the model call, the ordinary tools and the privileged ones (`activities.py`), the tools on offer and which need a person (`toolbox.py`), the sandbox they run in (`sandbox.py`, `box/`), the large values kept beside the history (`blobs.py`), the order system (`shop.py`) and the names and values they share (`shared.py`); the models to choose from and the call of one (`providers.toml`, `models.py`, `setup.py`, `stream.py`), the actions and their outcomes (`actions.py`), the record read back (`history.py`) and counted (`analysis.py`), the comparison (`rerun.py`, `compare.py`) and the monthly check (`tune.py`) |
 | `python/releases/` | One invoice process in three versions, the release steps (`deploy.py`) and the replay check (`check.py`) |
 | `python/payroll/` | A payroll run whose data is encrypted before it leaves the worker |
 | `python/reports/` | A report on a schedule (`schedule.py` creates and deletes it) |
@@ -37,8 +37,8 @@ no prefix: `from tour.shared import connect`, `python -m tour.worker`.
 | `typescript/training/` | The training workflow again in TypeScript, calling the same steps |
 | `demo/maps.py` | Each business process as a map of boxes, and where one run is on it: the Business processes page and the Process monitor draw it (`process-map.js`) |
 | `demo/` | The web server (`app.py`, `chat_api.py`, `codec_api.py`, `systems_api.py`, `products_api.py`), the systems as the pages use them (`company.py`), the Live code page (`live_api.py`, `live.py`, `live_chart.py`, `stories.py`, `source.py`), the reset before a presentation (`stage.py`), the demonstrations (`scenarios/`), the worker manager (`workers.py`), the list of languages and the choice of one (`languages.py`), the process view's data (`observe.py`, `timeline.py`), the Performance page (`performance_api.py`, `performance.py`), what the Training page shows of a run and its table (`training_api.py`) and the pages (`static/`) |
-| `tools/` | `bootstrap.py` is what `bin/setup` runs: it checks the computer, makes `.venv`, installs the pinned libraries, the Temporal CLI and the chat's harness; `smoke.py` is `./bin/demo test`: it runs real demonstrations through the pages and fails when one fails, in Python or, with `--language java`, on workers in Java; `record_histories.py` records the histories that later versions must replay; `make_env.py` builds `.env` from keys you have; `headers.py` keeps the author and the version in every file's header; `languages.py` compares what the Java offers with what the Python offers, name by name, and writes the table in `docs/LANGUAGES.md`; `same_question.py` shows that a model does not always answer the same; `check_judge.py` tests the comparison of two answers on pairs sorted by hand |
-| `tests/` | Workflow, activity and page-logic tests on the SDK's time-skipping test server, with the real microservices over HTTP, the real agent harness and a scripted model server, and the n8n wrapper around a small engine in Node.js; they never touch the cluster, Kubernetes or a real model. `tests/histories/` holds the recorded histories that every version must replay. The harness's tests are skipped, with the reason, where the harness or a sandbox is missing |
+| `tools/` | `bootstrap.py` is what `bin/setup` runs: it checks the computer, makes `.venv`, installs the pinned libraries and the Temporal CLI, and says whether the chat's sandbox can be made; `smoke.py` is `./bin/demo test`: it runs real demonstrations through the pages and fails when one fails, in Python or, with `--language java`, on workers in Java; `record_histories.py` records the histories that later versions must replay; `make_env.py` builds `.env` from keys you have; `headers.py` keeps the author and the version in every file's header; `languages.py` compares what the Java offers with what the Python offers, name by name, and writes the table in `docs/LANGUAGES.md`; `same_question.py` shows that a model does not always answer the same; `check_judge.py` tests the comparison of two answers on pairs sorted by hand |
+| `tests/` | Workflow, activity and page-logic tests on the SDK's time-skipping test server, with the real microservices over HTTP, the agent's real sandbox and two scripted model servers, and the n8n wrapper around a small engine in Node.js; they never touch the cluster, Kubernetes or a real model. `tests/histories/` holds the recorded histories that every version must replay. The agent's tests that need a sandbox are skipped, with the reason, where none can be made |
 | `bin/demo` | Starts everything and opens the pages |
 | `bin/setup`, `bin/check` | `bin/setup` prepares the checkout (`tools/bootstrap.py`); `bin/check` runs the whole local gate: lint, formatting, strict types, the Java build where a JDK is found, and every test, without Docker |
 | `.githooks/` | `pre-push` runs `bin/check` before a push. Turn it on once per clone: `git config core.hooksPath .githooks` |
@@ -74,7 +74,7 @@ decision = await self.ask_person(
 
 **The pages' other components** (`demo/static/js/components/`) are plain custom elements with no framework or build
 step: `question-list`, `run-log`, `process-list`, `worker-panel`, `status-bar`, `scale-results`, `chat-list`,
-`chat-panel`, `context-view`, `harness-view`, `stored-view`, `workspace-view`, `pod-list`, `system-facts`, `json-view` (a JSON text as a tree that
+`chat-panel`, `context-view`, `turns-view`, `stored-view`, `workspace-view`, `pod-list`, `system-facts`, `json-view` (a JSON text as a tree that
 folds), `code-view` (a program with its running line), `time-chart`, `run-times`, `live-controls`, `model-compare`,
 `model-default`, `action-table`, `run-chart` (one panel for each number of a run), `product-list`, `ticket-list`,
 `training-facts` (a training run's table and its own record, side by side), `page-nav` (the tabs). Each page only wires them together (`js/pages/`).
@@ -96,9 +96,9 @@ python -m business.start order             # an order in Kubernetes; --address A
 python -m business.start customer --name "Sam Rivera"    # needs a review
 python -m business.start subscription
 
-python -m agent.harness                    # the agent harness in its sandbox
-python -m agent.worker                     # an agent worker (orders placed in a chat also need tour.worker)
-python -m agent.start "what is in stock?"  # one post; see --help for the view and for continuing a conversation
+python -m agent.worker                     # an agent worker: the loop, the model calls and the ordinary tools
+python -m agent.worker --privileged        # shop order and decide (orders placed in a chat also need tour.worker)
+python -m agent.start "what is in stock?"  # one post; --chat continues a conversation, --model chooses one
 
 python -m releases.worker --build v1       # an invoice worker on version 1 (or v2)
 python -m releases.deploy current v2       # send new invoices to version 2; `status` shows what is still running
@@ -151,7 +151,7 @@ pytest                                      # about five minutes, on the SDK's t
 python -m tools.record_histories            # record tests/histories/*-<version>.json again from the code as it is
 ./bin/java build                            # the Java, with every warning an error
 python -m tools.languages                   # the Java against the Python: workflows, steps, signals, fields
-npx prettier@3.6.2 --check "demo/static/**/*.{js,css}" "python/agent/opencode/plugins/*.ts"
+npx prettier@3.6.2 --check "demo/static/**/*.{js,css}"
 ```
 
 Opening the folder in VS Code (`code .` in the `temporal-demo` folder) uses `.vscode/`: the project's `.venv` as the

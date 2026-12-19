@@ -27,8 +27,6 @@ from blocks.work import heartbeats
 from . import models
 from .analysis import Try, matches
 from .history import Said, ToolCall, Turn, read_post, turns
-from .models import Model
-from .stream import Answer
 
 LONGEST_ANSWER = 120
 """A model that has not finished after this many seconds is too slow, and that is its result."""
@@ -214,7 +212,7 @@ async def try_turn(request: TryRequest) -> Try:
     async with heartbeats():
         try:
             async with asyncio.timeout(LONGEST_ANSWER):
-                answer, first = await _stream(model, model.prepared(turn.request), began)
+                answer, first = await models.stream(model, model.prepared(turn.request), began)
         except TimeoutError:
             result.error = result.why = f"It had not finished after {LONGEST_ANSWER} s."
             result.same, result.seconds = "no", LONGEST_ANSWER
@@ -331,26 +329,3 @@ def _facts(turn: Turn, ref: TurnRef, asked: str) -> TurnFacts:
     else:
         facts.model = str(turn.request.get("model", ""))
     return facts
-
-
-async def _stream(model: Model, body: dict[str, Any], began: float) -> tuple[Answer, float]:
-    """Send a request the way the harness does, and read the answer as it is written.
-
-    Args:
-        model: The model, whose server gets the request.
-        body: The request.
-        began: When the clock started.
-
-    Returns:
-        The whole answer, and how many seconds its first word took.
-    """
-    answer, first = Answer(), 0.0
-    async with (
-        httpx.AsyncClient(headers=model.headers, timeout=httpx.Timeout(None, connect=5)) as http,
-        http.stream("POST", f"{model.url}/chat/completions", json=body) as response,
-    ):
-        response.raise_for_status()
-        async for line in response.aiter_lines():
-            if answer.take(line) and not first:
-                first = time.monotonic() - began
-    return answer, first

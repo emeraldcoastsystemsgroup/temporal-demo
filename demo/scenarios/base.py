@@ -195,12 +195,12 @@ class Stage:
             kind: The kind of worker.
             at_least: How many have to run.
             language: The key of another language than the run's, for workers that serve a program which is there
-                once: the agent harness starts its orders on Python's task queue.
+                once: the agent's shop starts its orders on Python's task queue.
         """
         written = languages.LANGUAGES[languages.known(language)] if language else languages.of(kind)
         started = self.pool.ensure(kind, at_least, language) if language else self.pool.ensure(kind, at_least)
         if started:
-            what = "the agent harness" if kind == "harness" else f"{started} {kind} worker{'s' if started > 1 else ''}"
+            what = f"{started} {kind} worker{'s' if started > 1 else ''}"
             where = ""
             if kind in written.beside:
                 where = f": {written.title} runs the workflow, {languages.FIRST.title} its steps"

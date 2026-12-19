@@ -1,4 +1,4 @@
-# Every place a model can come from. All of them speak the OpenAI chat-completions API, so one gateway serves them all.
+# Every place a model can come from. All of them speak the OpenAI chat-completions API, so one activity calls them all.
 #
 # This file says where they are. Which ones are used, and with which key, is in .env:
 #
@@ -15,7 +15,6 @@
 #   also      other names that people give its key. tools/make_env.py looks for them
 #   suggests  models that tools/make_env.py tries when it fills in .env
 #   signed    true when a tool call from another model needs a stand-in signature (Gemini)
-#   cline     its id in Cline's library (library.py), when that is another one. The library knows its models and prices
 #   template  true when the server takes options for the model's chat template (vLLM)
 #
 # Author: Roger Murphy <roger.murphy@emeraldcoastsystemsgroup.com>
@@ -70,7 +69,6 @@ suggests = ["openai/gpt-oss-120b:cheapest"]
 
 [[provider]]
 id = "vercel"
-cline = "vercel-ai-gateway"
 label = "Vercel AI Gateway"
 url = "https://ai-gateway.vercel.sh/v1"
 also = ["AI_GATEWAY_API_KEY"]
@@ -118,7 +116,6 @@ suggests = ["mistral-small-latest as Mistral Small", "codestral-latest as Codest
 
 [[provider]]
 id = "openai"
-cline = "openai-native"
 label = "OpenAI"
 url = "https://api.openai.com/v1"
 suggests = ["gpt-5.2 as GPT-5.2"]
@@ -186,6 +183,5 @@ url = "https://api.minimax.io/v1"
 # ------------------------------------------------------------------------------------------------------- your own
 [[provider]]
 id = "custom"
-cline = "openai-compatible"
 label = "OpenAI Compatible"
 url = ""

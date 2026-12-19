@@ -1,13 +1,19 @@
-"""What the agent's workflows, activities, harness and the chat page share: names, settings and message types.
+"""What the agent's workflows, activities, worker and the chat page share: names, settings and message types.
 
-The same harness is wrapped in two ways:
+The workflow runs the agentic loop itself:
 
-=============  ======================  ==============================================
-view           the workflow is         the activity is
-=============  ======================  ==============================================
-from inside    one post                one agentic turn: a model call and its tools
-from outside   the whole conversation  one post, from the question to the response
-=============  ======================  ==============================================
+=======================  =================================================================
+``ConversationWorkflow``  the conversation, ``chat-<chat>``. Each post is a child workflow
+``PostWorkflow``          one post, ``post-<chat>-<number>``: ask the model, run the tools it
+                          asks for, ask again, until it answers
+``call_model``            an activity: one request to the model
+``run_tool``              an activity: one ordinary tool, in the conversation's sandbox
+``shop_order``,           activities on a task queue of their own, ``agent-privileged``, after
+``shop_decide``           a person agreed
+=======================  =================================================================
+
+Large values do not travel in the history: the model's context and long tool output are kept in ``blobs.py``, and
+only a ``BlobRef`` and a short preview are passed.
 
 Author: Roger Murphy <roger.murphy@emeraldcoastsystemsgroup.com>
 Version: 1.0.0
@@ -16,138 +22,131 @@ Version: 1.0.0
 from __future__ import annotations
 
 import os
-from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
 TASK_QUEUE = "agent"
-"""The task queue both views run on."""
+"""The task queue of the agent's workflows, its model calls and its ordinary tools."""
 
-INSIDE, OUTSIDE = "inside", "outside"
-"""The two views."""
+PRIVILEGED_QUEUE = "agent-privileged"
+"""The task queue of the tools that change something in the order system. Only its own worker serves it."""
 
 STATE_DIR = Path(os.environ.get("AGENT_STATE") or Path(__file__).parent / "state")
-"""The harness's files, and the switch below. Not part of any workflow's state."""
+"""The agent's files: the workspaces, the stored values and the switch below. Not part of any workflow's state."""
 
 MODEL_DOWN = STATE_DIR / "model-down"
 """While this file exists, calls to the model are answered with a 503, so you can watch them being retried."""
 
 WORKSPACES = STATE_DIR / "work"
-"""The agent's workspaces: one folder for each conversation. The sandbox sees them as ``/work``."""
-
-HARNESS_SOCKET = STATE_DIR / "run" / "harness.sock"
-"""The harness's API. A socket file, so only this computer's user can reach it."""
-
-GATEWAY_SOCKET = STATE_DIR / "run" / "gateway.sock"
-"""The way out of the harness's sandbox: the model and the order system."""
-
-RUNNER_SOCKET = STATE_DIR / "runner.sock"
-"""Where the harnesses that are programs are started from (``runner.py``). No sandbox sees it."""
+"""The agent's workspaces: one folder for each conversation. The sandbox sees it as ``/work``."""
 
 STOPPED, STOPPED_TEXT = "stopped", "You stopped this answer."
 """How a conversation shows a post that a person stopped."""
 
-SAID = {"user", "assistant"}
-"""The lines of a conversation that somebody said. The others tell what became of a post."""
-
-OPENCODE_ID = "opencode"
-"""The harness that comes with this project. It answers every post that names no other one."""
-
-FORGETFUL = frozenset({"cline"})
-"""Harnesses that start every post afresh, and get the whole conversation so far as text."""
-
-MOST_HANDED_OVER = 20_000
-"""How many characters of a conversation one harness hands over to another. The newest count."""
-
 DECLINED = "The person declined this. Do not try it again."
-"""What the agent is told when a person says no."""
+"""What the model is told when a person says no, or nobody answers in time."""
 
 MAX_TURNS = 25
-"""A post is stopped after this many agentic turns. A model can go round in circles; a budget ends that."""
+"""A post is stopped after this many calls of the model. A model can go round in circles; a budget ends that."""
 
 APPROVAL_SECONDS = 600
 """How long a person has to answer before the agent's request is declined."""
 
+PREVIEW = 4000
+"""The most characters of a tool's output, or of a tool call's arguments, that travel in the history. The rest is
+kept in ``blobs.py``, and the history holds a reference to it."""
+
+
+def privileged_queue(queue: str) -> str:
+    """Name the privileged task queue that goes with the agent's task queue.
+
+    ``agent`` has ``agent-privileged``, and another language's ``agent-java`` has ``agent-privileged-java``.
+
+    Args:
+        queue: The task queue of the agent's ordinary steps.
+
+    Returns:
+        The task queue of its privileged steps.
+    """
+    if queue.startswith(TASK_QUEUE):
+        return PRIVILEGED_QUEUE + queue.removeprefix(TASK_QUEUE)
+    return f"{queue}-privileged"
+
+
+@dataclass
+class BlobRef:
+    """Where a large value is kept: its SHA-256 in hex, the key epoch it is sealed with, and the conversation."""
+
+    cid: str
+    key_epoch: int = 0
+    """Always 0 for now: the values are not encrypted yet."""
+    scope: str = ""
+    """The conversation the value belongs to. Each conversation's values are in a folder of their own."""
+
 
 @dataclass
 class Post:
-    """One message from a person, and the input of the workflow that answers it."""
+    """One message from a person: the input of the ``PostWorkflow`` that answers it."""
 
     chat: str
     """The conversation, for example 1216101500."""
     number: int
     text: str
-    view: str = INSIDE
     model: str = ""
-    """The model that answers it. Empty for the harness's default."""
-    harness: str = ""
-    """The harness that answers it. Empty for the one that comes with the project."""
-    before: str = ""
-    """What was said before that this harness does not know, as ``handed_over`` writes it."""
-
-    @property
-    def prompt(self) -> str:
-        """What the harness gets: the text, after anything it has missed."""
-        return f"{self.before}{self.text}"
+    """The model that answers it. Empty for the default."""
+    context: BlobRef | None = None
+    """The conversation so far, as the model reads it: every message before this post. None for the first post."""
 
     @property
     def id(self) -> str:
-        """post-1216101500-2 is the second post of its conversation. From inside, this is the workflow's id."""
-        return f"post-{self.chat}-{self.number}"
-
-    @property
-    def session(self) -> str:
-        """The harness's own id for the conversation. The harness keeps the conversation's memory."""
-        return f"ses_{self.view}_{self.chat}"
+        """post-1216101500-2 is the second post of its conversation, and the id of its workflow."""
+        return post_id(self.chat, self.number)
 
     @property
     def workspace(self) -> Path:
         """The folder the agent works in: the conversation's own, so its files never mix with another's."""
-        return WORKSPACES / f"{self.view}-{self.chat}"
-
-    @property
-    def message_id(self) -> str:
-        """The harness's id for this message. Sending the same id again does not add the message again."""
-        return f"msg_{self.view}_{self.chat}_{self.number}"
+        return workspace(self.chat)
 
 
 @dataclass
-class Ask:
-    """Something the agent may only do if a person agrees."""
+class ToolCall:
+    """A tool the model asked for. The arguments are JSON, as the model wrote them."""
 
-    id: str
-    what: str
-
-
-@dataclass
-class Answer:
-    """What the person decided about an ``Ask``."""
-
-    id: str
-    approved: bool
-
-
-@dataclass
-class Step:
-    """The input of either activity. ``turn`` is used from inside only."""
-
-    post: Post
-    turn: int = 1
-    answers: list[Answer] = field(default_factory=list)
+    name: str
+    arguments: str
+    id: str = ""
+    """The model's id for the call. The tool's result answers it under the same id."""
+    full: BlobRef | None = None
+    """All of the arguments, when they are longer than ``PREVIEW``. Then ``arguments`` is their beginning."""
 
 
 @dataclass
 class ToolUse:
-    """A tool the model used in a turn, what came back, and how long it took."""
+    """A tool the model used, what came back, and how long it took: the result of a tool's activity."""
 
     name: str
+    """The tool's name, as ``actions.plain`` says it."""
     input: str
+    """What it was given, in a few words: the command, or the file's name."""
     output: str
+    """What came back, at most ``PREVIEW`` characters of it."""
     ok: bool
     began: float = 0.0
-    """When it began, in Unix seconds. Zero when the harness did not say."""
+    """When it began, in Unix seconds."""
     seconds: float = 0.0
     """How long it took, the time a person needed to allow it included."""
+    id: str = ""
+    """The id of the model's call that it answers."""
+    full: BlobRef | None = None
+    """All of the output, when it is longer than ``PREVIEW``."""
+
+
+@dataclass
+class ToolRequest:
+    """The input of a tool's activity: the conversation it works in, and the call."""
+
+    chat: str
+    call: ToolCall
 
 
 @dataclass
@@ -156,7 +155,7 @@ class ModelCall:
 
     model: str
     began: float
-    """When the request left the harness, in Unix seconds."""
+    """When the request left the worker, in Unix seconds."""
     first: float
     """Seconds until the first word. Until then the model reads the context."""
     seconds: float
@@ -166,59 +165,74 @@ class ModelCall:
 
 
 @dataclass
-class Outcome:
-    """What either activity returns, and Temporal stores.
+class ModelRequest:
+    """The input of ``call_model``: where the conversation is, and what is new since the model's last answer."""
 
-    ``context`` is what the model was sent, as the text of the request, unchanged. It is stored and shown; nothing
-    reads it back into the agent.
-    """
+    chat: str
+    number: int
+    """The post's number."""
+    turn: int
+    """The call's number in the post, from 1."""
+    model: str = ""
+    context: BlobRef | None = None
+    """Every message so far. None before the first post's first call."""
+    asked: str = ""
+    """What the person wrote, in a post's first call. Empty in the calls after it."""
+    results: list[ToolUse] = field(default_factory=list)
+    """What the tools gave that the model asked for in its last answer."""
 
-    status: str
-    """more: the agent wants another turn. done: it has answered. asks: a person must decide first."""
-    context: str = ""
-    response: str = ""
-    tools: list[ToolUse] = field(default_factory=list)
-    asks: list[Ask] = field(default_factory=list)
-    model_calls: int = 0
-    tokens_in: int = 0
-    tokens_out: int = 0
-    calls: list[ModelCall] = field(default_factory=list)
-    """Each call of the model by itself. The numbers above are their sums."""
+
+@dataclass
+class ModelReply:
+    """The result of ``call_model``: what the model answered, and where its context now is."""
+
+    text: str
+    tools: list[ToolCall] = field(default_factory=list)
+    """The tools it asks for. None when it has answered the person."""
+    thinking: str = ""
+    """What it thought before it answered, at most ``PREVIEW`` characters of it."""
+    sent: BlobRef | None = None
+    """The request exactly as it was sent: the instructions, the tools on offer and every message."""
+    context: BlobRef | None = None
+    """Every message after this call: the ones it was sent, and its own answer."""
+    call: ModelCall | None = None
 
 
 @dataclass
 class Reply:
-    """The result of a post: the response, and what it took."""
+    """The result of a post: the response, what it took, and the conversation as the next post continues it."""
 
     text: str
     turns: int
     tokens_in: int = 0
     tokens_out: int = 0
+    context: BlobRef | None = None
 
 
 @dataclass
 class Entry:
-    """One line of a conversation as a person sees it. ``kind`` is user, assistant or error."""
+    """One line of a conversation as a person sees it. ``kind`` is user, assistant, error or stopped."""
 
     kind: str
     text: str
     post: int
     model: str = ""
-    harness: str = ""
 
 
 @dataclass
 class Conversation:
-    """What the conversation's workflow remembers, and hands to its next run. The harness remembers the rest."""
+    """What the conversation's workflow remembers, and hands to its next run."""
 
     chat: str
     posts: int = 0
     log: list[Entry] = field(default_factory=list)
     idle_timeout_seconds: int = 86_400
+    context: BlobRef | None = None
+    """Every message the model has read so far, for the next post."""
 
 
 def conversation_id(chat: str) -> str:
-    """Name the workflow of a conversation seen from outside.
+    """Name the workflow of a conversation.
 
     Args:
         chat: The conversation's id.
@@ -229,23 +243,26 @@ def conversation_id(chat: str) -> str:
     return f"chat-{chat}"
 
 
-def handed_over(log: Sequence[Entry], harness: str) -> str:
-    """Write down what a harness has missed of a conversation, for a post that it answers next.
-
-    Each harness remembers its own posts. When another one goes on with the conversation, it has to be told the rest.
+def post_id(chat: str, number: int) -> str:
+    """Name the workflow of one post.
 
     Args:
-        log: The conversation so far.
-        harness: The harness that goes on.
+        chat: The conversation's id.
+        number: The post's number, from 1.
 
     Returns:
-        What comes before the next post's text. Nothing when the harness was there all along.
+        The workflow's id.
     """
-    spoke = [place for place, entry in enumerate(log) if (entry.harness or OPENCODE_ID) == (harness or OPENCODE_ID)]
-    known = [] if harness in FORGETFUL else spoke
-    missed = [entry for entry in log[known[-1] + 1 if known else 0 :] if entry.kind in SAID]
-    if not missed:
-        return ""
-    lines = [f"{'The person' if entry.kind == 'user' else 'The assistant'}: {entry.text}" for entry in missed]
-    said = "\n\n".join(lines)[-MOST_HANDED_OVER:]
-    return f"## The conversation so far\n\n{said}\n\n## The person's next message\n\n"
+    return f"post-{chat}-{number}"
+
+
+def workspace(chat: str) -> Path:
+    """Find a conversation's workspace. Tests move it, so it is looked up each time.
+
+    Args:
+        chat: The conversation's id.
+
+    Returns:
+        The folder.
+    """
+    return WORKSPACES / chat

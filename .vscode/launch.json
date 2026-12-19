@@ -51,19 +51,20 @@
       "justMyCode": true
     },
     {
-      "name": "Agent harness (python -m agent.harness)",
-      "type": "debugpy",
-      "request": "launch",
-      "module": "agent.harness",
-      "cwd": "${workspaceFolder}",
-      "justMyCode": true
-    },
-    {
       "name": "Agent worker (python -m agent.worker)",
       "type": "debugpy",
       "request": "launch",
       "module": "agent.worker",
       "args": ["--name", "debug"],
+      "cwd": "${workspaceFolder}",
+      "justMyCode": true
+    },
+    {
+      "name": "Privileged agent worker (python -m agent.worker --privileged)",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "agent.worker",
+      "args": ["--privileged", "--name", "debug-privileged"],
       "cwd": "${workspaceFolder}",
       "justMyCode": true
     },

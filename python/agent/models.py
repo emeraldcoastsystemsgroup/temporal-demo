@@ -1,10 +1,9 @@
 """The models the agent can use: where each one is, which one is the default, and how to ask one a question.
 
-``providers.toml`` knows the places that speak the chat-completions API, and are called directly. Cline's library knows
-some two hundred more, and calls those (``library.py``). ``.env`` says which of them are used, with which models and
-keys; the page's form for a provider writes it (``setup.py``). The default is
-``AGENT_MODEL``, or the first model, until a person or the monthly check (``tune.py``) chooses another; that choice is
-kept in ``python/agent/state/default-model.json``.
+``providers.toml`` knows the places that speak the chat-completions API. ``.env`` says which of them are used, with
+which models and keys; the page's form for a provider writes it (``setup.py``). The default is ``AGENT_MODEL``, or the
+first model, until a person or the monthly check (``tune.py``) chooses another; that choice is kept in
+``python/agent/state/default-model.json``.
 
 Author: Roger Murphy <roger.murphy@emeraldcoastsystemsgroup.com>
 Version: 1.0.0
@@ -16,6 +15,7 @@ import asyncio
 import copy
 import functools
 import json
+import re
 import time
 import tomllib
 from collections.abc import Sequence
@@ -27,7 +27,8 @@ import httpx
 
 from blocks.settings import listed, setting
 
-from . import library, shared
+from . import shared
+from .stream import Answer
 
 PROVIDERS_FILE = Path(__file__).parent / "providers.toml"
 
@@ -54,15 +55,6 @@ class Provider:
     suggests: tuple[str, ...] = ()
     signed: bool = False
     template: bool = False
-    cline: str = ""
-    """Its id in Cline's library, when that is another one than here."""
-    through_library: bool = False
-    """Whether Cline's library calls it. The others are called directly."""
-
-    @property
-    def known(self) -> dict[str, Any]:
-        """What Cline's library knows about it: see ``catalogue.mjs``. Empty when it does not know it."""
-        return library.catalogue().get(self.cline or self.id, {})
 
     def name_of(self, what: str) -> str:
         """Name one of its settings.
@@ -73,7 +65,7 @@ class Provider:
         Returns:
             The setting's name, such as ``GROQ_API_KEY``.
         """
-        return library.field_setting(self.id, what)
+        return field_setting(self.id, what)
 
     def model(self, entry: str) -> Model:
         """Make a model from its entry in ``.env``.
@@ -86,16 +78,12 @@ class Provider:
         """
         served, _, label = entry.partition(CALLED)
         plain = served.rsplit("/", 1)[-1].partition(":")[0]
-        none: dict[str, Any] = {}
-        listed = next((one for one in self.known.get("models", []) if one["id"] == served), none)
-        price = listed.get("price") or {}
-        address = library.address(self.id) if self.through_library else setting(self.name_of("URL"), self.url)
         return Model(
             id=served if self.local else f"{self.id}/{served}",
             label=label or (served if self.local else plain),
-            url=address.rstrip("/"),
-            reads=int(setting(self.name_of("READS"), "0")) or listed.get("reads"),
-            price=(0.0, 0.0) if self.local else (price["input"], price["output"]) if "output" in price else None,
+            url=setting(self.name_of("URL"), self.url).rstrip("/"),
+            reads=int(setting(self.name_of("READS"), "0")) or None,
+            price=(0.0, 0.0) if self.local else None,
             served=served,
             provider=self,
         )
@@ -125,16 +113,12 @@ class Model:
 
     @property
     def where(self) -> str:
-        """The address of its server. One that Cline's library calls is reached through the library's own address."""
-        if not self.provider.through_library:
-            return self.url
-        return setting(self.provider.name_of("URL")) or str(self.provider.known.get("address", ""))
+        """The address of its server."""
+        return self.url
 
     @property
     def headers(self) -> dict[str, str]:
         """What its server wants to see with every request."""
-        if self.provider.through_library:
-            return {"Authorization": f"Bearer {library.token()}"}
         secret = setting(self.provider.name_of("API_KEY"))
         return {"Authorization": f"Bearer {secret}"} if secret else {}
 
@@ -165,13 +149,7 @@ def providers() -> list[Provider]:
     entries: list[dict[str, Any]] = tomllib.loads(PROVIDERS_FILE.read_text(encoding="utf-8"))["provider"]
     for entry in entries:
         entry.update({name: tuple(value) for name, value in entry.items() if isinstance(value, list)})
-    direct = [Provider(**entry) for entry in entries]
-    covered = {provider.cline or provider.id for provider in direct}
-    return direct + [
-        Provider(name, known["name"], "", key=not known["free_of_key"], through_library=True)
-        for name, known in library.catalogue().items()
-        if name not in covered
-    ]
+    return [Provider(**entry) for entry in entries]
 
 
 def offered() -> list[Model]:
@@ -198,11 +176,6 @@ def checked() -> list[Model]:
     """
     named = listed("AGENT_CHECK_MODELS")
     return [model for model in offered() if (model.id in named if named else model.provider.local)]
-
-
-def needs_library() -> bool:
-    """Tell whether a model is switched on that Cline's library calls, so its service has to run."""
-    return any(model.provider.through_library for model in offered())
 
 
 def find(model_id: str) -> Model:
@@ -353,6 +326,49 @@ async def ask(model: Model, prompt: str, data: str, shape: dict[str, Any]) -> di
     if not isinstance(answer, dict) or set(answer) != set(shape["properties"]):
         raise ValueError("the model's answer is not in the shape it was asked for")
     return answer
+
+
+async def stream(model: Model, body: dict[str, Any], began: float) -> tuple[Answer, float]:
+    """Send a chat-completions request that asks for a stream, and read the answer as it is written.
+
+    Args:
+        model: The model, whose server gets the request.
+        body: The request, as ``Model.prepared`` made it.
+        began: When the clock started, by ``time.monotonic``.
+
+    Returns:
+        The whole answer, and how many seconds its first word took.
+
+    Raises:
+        httpx.HTTPStatusError: The server refused; its answer has been read, so its text can be shown.
+        httpx.TransportError: The server could not be reached, or stopped in the middle.
+    """
+    answer, first = Answer(), 0.0
+    async with (
+        httpx.AsyncClient(headers=model.headers, timeout=httpx.Timeout(None, connect=5)) as http,
+        http.stream("POST", f"{model.url}/chat/completions", json=body) as response,
+    ):
+        if response.is_error:
+            await response.aread()
+            response.raise_for_status()
+        async for line in response.aiter_lines():
+            if answer.take(line) and not first:
+                first = time.monotonic() - began
+    return answer, first
+
+
+def field_setting(provider_id: str, path: str) -> str:
+    """Name the setting that holds a field of a provider.
+
+    Args:
+        provider_id: The provider's id, such as ``groq``.
+        path: The field, such as ``API_KEY``, or ``apiKey`` and ``baseUrl`` as the form names them.
+
+    Returns:
+        The setting's name, such as ``GROQ_API_KEY``.
+    """
+    field = "url" if path == "baseUrl" else re.sub(r"([a-z])([A-Z])", r"\1_\2", path)
+    return re.sub(r"[^A-Za-z0-9]", "_", f"{provider_id}_{field}").upper()
 
 
 def _choice_file() -> Path:

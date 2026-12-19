@@ -1,6 +1,6 @@
 <!doctype html>
 <!--
-  The agent chat: the conversation, what Temporal sees and stores, and what the harness does.
+  The agent chat: the conversation, what Temporal sees and stores, and what the agent does.
 
   Author: Roger Murphy <roger.murphy@emeraldcoastsystemsgroup.com>
   Version: 1.0.0
@@ -17,7 +17,7 @@
     <header class="header">
       <div class="title">
         <h1>Agent chat</h1>
-        <span>An open-source agent harness, with Temporal around its loop</span>
+        <span>An agent whose loop is a workflow: each model call and each tool is a step</span>
       </div>
       <status-bar></status-bar>
     </header>
@@ -59,10 +59,10 @@
       <div class="stack side">
         <section class="panel">
           <header>
-            <h2>What is the harness doing?</h2>
-            <span class="small muted">live, not stored</span>
+            <h2>What is the agent doing?</h2>
+            <span class="small muted">the newest post, read from its history</span>
           </header>
-          <div class="body"><harness-view></harness-view></div>
+          <div class="body"><turns-view></turns-view></div>
         </section>
         <section class="panel">
           <header>
@@ -74,13 +74,13 @@
         <section class="panel">
           <header>
             <h2>What did Temporal store?</h2>
-            <span class="small muted">context and response, as text</span>
+            <span class="small muted">each model call and each tool</span>
           </header>
           <div class="body"><stored-view></stored-view></div>
         </section>
         <section class="panel">
           <header><h2>Who is doing the work?</h2></header>
-          <div class="body"><worker-panel kinds="harness,agent,orders,purchases"></worker-panel></div>
+          <div class="body"><worker-panel kinds="agent,agent-privileged,orders,purchases"></worker-panel></div>
         </section>
       </div>
     </main>

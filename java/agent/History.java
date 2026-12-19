@@ -1,8 +1,14 @@
 /*
- * Read back what Temporal stored while the agent answered a post: each step, each wait, and each turn's input.
- * The part of `agent/history.py` that a step and the starter use, in Java.
+ * Read back what Temporal stored while the agent answered a post: each model call, each tool, each wait for a person.
+ * `agent/history.py` in Java.
  *
- * Nothing here asks the harness. A finished post cannot change any more, so it is read once and kept.
+ * A post is one workflow, `PostWorkflow`, so its history is all about it. Each `call_model` activity has the model's
+ * answer and how long it took, each tool's activity what came back, and the next model call's input the tools' results
+ * as the model got them, a person's refusal included. The context itself is kept in `Blobs`; the history has the
+ * reference, and `turns` reads it back.
+ *
+ * Every value is read through the client's converter, so an encrypted history reads the same. A finished post cannot
+ * change any more, so it is read once and kept.
  *
  * @author Roger Murphy <roger.murphy@emeraldcoastsystemsgroup.com>
  * @version 1.0.0
@@ -10,47 +16,64 @@
 package agent;
 
 import agent.Shared.ModelCall;
-import agent.Shared.Outcome;
+import agent.Shared.ModelReply;
+import agent.Shared.ModelRequest;
 import agent.Shared.Post;
-import agent.Shared.Step;
+import agent.Shared.ToolCall;
+import agent.Shared.ToolRequest;
+import agent.Shared.ToolUse;
 import com.google.protobuf.Timestamp;
 import io.grpc.Status;
 import io.grpc.StatusRuntimeException;
 import io.temporal.api.common.v1.Payload;
+import io.temporal.api.history.v1.ActivityTaskCanceledEventAttributes;
 import io.temporal.api.history.v1.ActivityTaskCompletedEventAttributes;
 import io.temporal.api.history.v1.ActivityTaskFailedEventAttributes;
 import io.temporal.api.history.v1.ActivityTaskScheduledEventAttributes;
 import io.temporal.api.history.v1.ActivityTaskStartedEventAttributes;
+import io.temporal.api.history.v1.ActivityTaskTimedOutEventAttributes;
 import io.temporal.api.history.v1.HistoryEvent;
 import io.temporal.api.history.v1.WorkflowExecutionStartedEventAttributes;
 import io.temporal.client.WorkflowClient;
 import io.temporal.client.WorkflowNotFoundException;
 import io.temporal.common.converter.DataConverter;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.stream.Stream;
 
-/** A post as Temporal recorded it, and the turns it was made of. */
+/** A post as Temporal recorded it, and the model calls it was made of. */
 public final class History {
   /** How {@code blocks.Human} labels the timer of a person's decision. */
   public static final String PERSON = "deadline for: ";
 
-  /** The activity that follows when a person stops a post. It answers nothing. */
-  public static final String STOP = "stop_agent";
+  /** The activity of one model call. Every other activity of a post is a tool. */
+  public static final String MODEL = "call_model";
 
   /** How many finished posts are kept in memory. */
   public static final int MOST_KEPT = 200;
+
+  /** The events that end a workflow, by their names in the protocol. */
+  public static final List<String> CLOSED = Collections.unmodifiableList(Arrays.asList(
+      "workflow_execution_completed_event_attributes",
+      "workflow_execution_failed_event_attributes",
+      "workflow_execution_canceled_event_attributes",
+      "workflow_execution_terminated_event_attributes",
+      "workflow_execution_timed_out_event_attributes",
+      "workflow_execution_continued_as_new_event_attributes"));
 
   /** Finished posts, by workflow and number, the oldest first. */
   private static final Map<String, PostRecord> KEPT = new LinkedHashMap<>();
 
   private History() {}
 
-  /** One activity of a post: one turn from inside, the whole post from outside. Times are Unix seconds. */
+  /** One activity of a post: a model call or a tool. Times are Unix seconds. */
   public static final class Activity {
     /** The label the workflow gave the step. */
     public String label = "";
@@ -70,8 +93,17 @@ public final class History {
     /** How many attempts it has had. */
     public int attempts = 1;
 
-    /** What it returned, or null when it has not, or failed. */
-    public Outcome outcome;
+    /** Its input: a {@code ModelRequest} for a model call, a {@code ToolRequest} for a tool. */
+    public Object asked;
+
+    /** What a model call answered. */
+    public ModelReply reply;
+
+    /** What a tool gave. */
+    public ToolUse used;
+
+    /** Why it failed, when it did. */
+    public String failure = "";
 
     /** Make an empty one, for its fields to be filled. */
     public Activity() {}
@@ -91,7 +123,7 @@ public final class History {
 
   /** Everything Temporal has about one post. */
   public static final class PostRecord {
-    /** The workflow's id: the post's own from inside, the conversation's from outside. */
+    /** The post's workflow, {@code post-<chat>-<number>}. */
     public String workflowId = "";
 
     /** The post's number. */
@@ -112,66 +144,56 @@ public final class History {
     /** The times a person had to decide. */
     public List<Wait> waits = new ArrayList<>();
 
-    /** The harness that answered it. */
-    public String harness = "";
+    /** The model that was asked to answer it. */
+    public String model = "";
+
+    /** running, completed, failed, canceled, terminated or timed_out. */
+    public String status = "running";
 
     /** Make an empty one, for its fields to be filled. */
     public PostRecord() {}
 
     /**
-     * List every call of the model, once. The step before a person's decision and the one after it report the same.
+     * List every call of the model that finished, in order.
      *
-     * @return The calls, in the order they were first reported.
+     * @return The calls.
      */
     public List<ModelCall> calls() {
-      Map<Double, ModelCall> once = new LinkedHashMap<>();
+      List<ModelCall> calls = new ArrayList<>();
       for (Activity activity : activities) {
-        if (activity.outcome != null) {
-          for (ModelCall call : activity.outcome.calls) {
-            once.put(call.began, call);
-          }
+        if (activity.reply != null && activity.reply.call != null) {
+          calls.add(activity.reply.call);
         }
       }
-      return new ArrayList<>(once.values());
-    }
-  }
-
-  /** A tool the model asked for, with everything it was given. */
-  public static final class ToolCall {
-    /** The tool's name, as the model wrote it. */
-    public String name = "";
-
-    /** What it was given: JSON, as text. */
-    public String arguments = "";
-
-    /**
-     * Make a tool call.
-     *
-     * @param name The tool's name.
-     * @param arguments What it was given.
-     */
-    public ToolCall(String name, String arguments) {
-      this.name = name;
-      this.arguments = arguments;
+      return calls;
     }
 
     /**
-     * Name the action this call stands for.
+     * List every tool the model used, as the model got its result, a person's refusal included, in order.
      *
-     * @return The action.
-     */
-    public String action() {
-      String[] plain = Actions.plain(name, arguments);
-      return Actions.actionOf(plain[0], plain[1]);
-    }
-
-    /**
-     * Give its input as the pages show it: the command, the file's name, or all of it.
+     * <p>The results that a later model call was given are the ones it read. A tool after the last model call has its
+     * own activity's result.
      *
-     * @return The input.
+     * @return The tools.
      */
-    public String shown() {
-      return Actions.plain(name, arguments)[1];
+    public List<ToolUse> tools() {
+      List<ToolUse> given = new ArrayList<>();
+      int last = -1;
+      for (int place = 0; place < activities.size(); place++) {
+        Activity activity = activities.get(place);
+        if (activity.asked instanceof ModelRequest) {
+          given.addAll(((ModelRequest) activity.asked).results);
+        }
+        if (activity.name.equals(MODEL)) {
+          last = place;
+        }
+      }
+      for (Activity activity : activities.subList(last + 1, activities.size())) {
+        if (activity.used != null) {
+          given.add(activity.used);
+        }
+      }
+      return given;
     }
   }
 
@@ -202,7 +224,8 @@ public final class History {
     public String action() {
       List<String> actions = new ArrayList<>();
       for (ToolCall tool : tools) {
-        actions.add(tool.action());
+        String[] plain = Actions.plain(tool.name, tool.arguments);
+        actions.add(Actions.actionOf(plain[0], plain[1]));
       }
       String chosen = String.join(" and ", actions);
       return chosen.isEmpty() ? Actions.ANSWER : chosen;
@@ -216,7 +239,7 @@ public final class History {
     public String shown() {
       List<String> inputs = new ArrayList<>();
       for (ToolCall tool : tools) {
-        inputs.add(tool.shown());
+        inputs.add(Actions.plain(tool.name, tool.arguments)[1]);
       }
       String line = String.join("; ", inputs);
       return line.isEmpty() ? text : line;
@@ -239,7 +262,7 @@ public final class History {
 
   /** One call of the model as it was: its whole input, and what the model chose. */
   public static final class Turn {
-    /** Which turn of its post it is, counted from 1. */
+    /** Which call of its post it is, counted from 1. */
     public int number;
 
     /** The request the model was sent. */
@@ -259,8 +282,8 @@ public final class History {
    * Read one post from its workflow's history.
    *
    * @param client The connection to Temporal.
-   * @param workflowId The workflow's id: the post's own from inside, the conversation's from outside.
-   * @param number The post's number. From outside, the workflow holds several.
+   * @param workflowId The post's workflow, {@code post-<chat>-<number>}.
+   * @param number The post's number.
    * @return The post. One that is still being answered has an open end.
    * @throws RuntimeException Temporal has no such workflow: {@code notFound} says yes to it.
    */
@@ -313,79 +336,39 @@ public final class History {
   }
 
   /**
-   * Take a post apart into the turns it was made of, each with the exact input the model had.
-   *
-   * <p>Every turn's context is the one before it with something added, so the last one holds them all: cut it off
-   * before each of the model's own messages. That is why a whole post needs only one stored context.
+   * List the model calls of a post, each with the exact request it sent, read back from {@code Blobs}.
    *
    * @param post The post.
-   * @return The turns, oldest first. Without a stored context there are none.
+   * @return The turns, oldest first. A call whose request is no longer kept is left out.
    */
   public static List<Turn> turns(PostRecord post) {
-    Outcome newest = null;
+    List<Turn> found = new ArrayList<>();
     for (Activity activity : post.activities) {
-      if (activity.outcome != null && !activity.outcome.context.isEmpty()) {
-        newest = activity.outcome;
+      ModelReply reply = activity.reply;
+      if (reply == null || reply.sent == null) {
+        continue;
       }
-    }
-    List<Turn> turns = new ArrayList<>();
-    if (newest == null) {
-      return turns;
-    }
-    Map<String, Object> last = Text.map(Text.parse(newest.context));
-    List<Object> messages = Text.list(last.get("messages"));
-    int asked = -1;
-    for (int place = 0; place < messages.size(); place++) {
-      if ("user".equals(Text.map(messages.get(place)).get("role"))) {
-        asked = place;
+      Object request;
+      try {
+        request = Blobs.getJson(reply.sent);
+      } catch (Blobs.BlobError | IllegalArgumentException | Text.NotJson gone) {
+        continue;
       }
-    }
-    List<Integer> answered = new ArrayList<>();
-    List<Said> said = new ArrayList<>();
-    for (int place = asked + 1; place < messages.size(); place++) {
-      if ("assistant".equals(Text.map(messages.get(place)).get("role"))) {
-        answered.add(place);
-        said.add(said(Text.map(messages.get(place))));
+      List<ToolCall> tools = new ArrayList<>();
+      for (ToolCall tool : reply.tools) {
+        tools.add(new ToolCall(tool.name, Blobs.whole(tool.arguments, tool.full), tool.id, null));
       }
-    }
-    if (newest.status.equals("done")) {
-      answered.add(messages.size());
-      said.add(new Said(newest.response, new ArrayList<>()));
-    }
-    List<ModelCall> calls = post.calls();
-    for (int place = 0; place < said.size(); place++) {
-      Map<String, Object> request = new LinkedHashMap<>(last);
-      request.put("messages", new ArrayList<>(messages.subList(0, answered.get(place))));
       Turn turn = new Turn();
-      turn.number = place + 1;
-      turn.request = request;
-      turn.said = said.get(place);
-      turn.call = calls.size() == said.size() ? calls.get(place) : null;
-      turns.add(turn);
+      turn.number = found.size() + 1;
+      turn.request = Text.map(request);
+      turn.said = new Said(reply.text, tools);
+      turn.call = reply.call;
+      found.add(turn);
     }
-    return turns;
+    return found;
   }
 
-  /** Read the model's own message, as the next request repeats it. */
-  private static Said said(Map<String, Object> message) {
-    Object content = Text.truthy(message.get("content")) ? message.get("content") : "";
-    if (content instanceof List) {
-      List<String> texts = new ArrayList<>();
-      for (Object part : (List<?>) content) {
-        Object text = Text.map(part).get("text");
-        texts.add(text == null ? "" : String.valueOf(text));
-      }
-      content = String.join("\n", texts);
-    }
-    List<ToolCall> tools = new ArrayList<>();
-    for (Object call : Text.list(message.get("tool_calls"))) {
-      Map<String, Object> function = Text.map(Text.map(call).get("function"));
-      tools.add(new ToolCall(String.valueOf(function.get("name")), String.valueOf(function.get("arguments"))));
-    }
-    return new Said(Text.strip(String.valueOf(content)), tools);
-  }
-
-  /** Write a tool's arguments so that two calls that mean the same are the same text. The description is left out. */
+  /** Write a tool's arguments so that two calls that mean the same are the same text. */
   private static String sorted(String arguments) {
     Object given;
     try {
@@ -393,20 +376,13 @@ public final class History {
     } catch (Text.NotJson plainText) {
       return arguments;
     }
-    if (given instanceof Map) {
-      Text.map(given).remove("description");
-    }
     return Text.dumps(given, true);
   }
 
-  /** Folds a history's events into one post, leaving out the events of the conversation's other posts. */
+  /** Folds a post's history into one {@code PostRecord}. */
   private static final class Reader {
     private final DataConverter converter;
     private final PostRecord post;
-
-    /** The post that the events are about now. */
-    private int current;
-
     private final Map<Long, Activity> scheduled = new HashMap<>();
     private final Map<Long, Wait> waits = new HashMap<>();
 
@@ -418,15 +394,25 @@ public final class History {
     /** Take the next event. */
     void take(HistoryEvent event) {
       double at = seconds(event.getEventTime());
+      String kind = event.getAttributesCase().name().toLowerCase(Locale.ROOT);
       if (event.hasWorkflowExecutionStartedEventAttributes()) {
-        WorkflowExecutionStartedEventAttributes first = event.getWorkflowExecutionStartedEventAttributes();
-        if (first.getWorkflowType().getName().equals("PostWorkflow")) {
-          begin(read(first.getInput().getPayloads(0), Post.class), at);
-        }
+        WorkflowExecutionStartedEventAttributes started = event.getWorkflowExecutionStartedEventAttributes();
+        Post begun = read(started.getInput().getPayloads(0), Post.class);
+        post.text = begun.text;
+        post.model = begun.model;
+        post.began = at;
       } else if (event.hasActivityTaskScheduledEventAttributes()) {
-        schedule(event, at);
+        ActivityTaskScheduledEventAttributes asked = event.getActivityTaskScheduledEventAttributes();
+        Activity activity = new Activity();
+        activity.label = summary(event);
+        activity.name = asked.getActivityType().getName();
+        activity.scheduled = at;
+        Class<?> input = activity.name.equals(MODEL) ? ModelRequest.class : ToolRequest.class;
+        activity.asked = read(asked.getInput().getPayloads(0), input);
+        scheduled.put(event.getEventId(), activity);
+        post.activities.add(activity);
       } else if (event.hasTimerStartedEventAttributes()) {
-        if (current == post.number && summary(event).startsWith(PERSON)) {
+        if (summary(event).startsWith(PERSON)) {
           Wait wait = new Wait();
           wait.began = at;
           waits.put(event.getEventId(), wait);
@@ -436,54 +422,27 @@ public final class History {
         decided(event.getTimerFiredEventAttributes().getStartedEventId(), at);
       } else if (event.hasTimerCanceledEventAttributes()) {
         decided(event.getTimerCanceledEventAttributes().getStartedEventId(), at);
+      } else if (CLOSED.contains(kind)) {
+        end(kind, at);
       } else {
         follow(event, at);
       }
     }
 
-    /** Note which post the events are about from here on. */
-    private void begin(Post begun, double at) {
-      current = begun.number;
-      if (begun.number == post.number) {
-        post.text = begun.text;
-        post.harness = begun.harness;
-        post.began = post.began != 0 ? post.began : at;
+    /** End the post, with whatever was open in it. */
+    private void end(String closed, double at) {
+      post.ended = at;
+      String prefix = "workflow_execution_";
+      post.status = closed.substring(prefix.length(), closed.length() - "_event_attributes".length());
+      for (Activity activity : post.activities) {
+        activity.ended = open(activity.ended) ? Double.valueOf(at) : activity.ended;
+      }
+      for (Wait wait : post.waits) {
+        wait.ended = open(wait.ended) ? Double.valueOf(at) : wait.ended;
       }
     }
 
-    /** Add an activity. From outside, the first one of a post is also the post's beginning. */
-    private void schedule(HistoryEvent event, double at) {
-      ActivityTaskScheduledEventAttributes asked = event.getActivityTaskScheduledEventAttributes();
-      if (asked.getActivityType().getName().equals(STOP)) {
-        stop(read(asked.getInput().getPayloads(0), Post.class), at);
-        return;
-      }
-      Step step = read(asked.getInput().getPayloads(0), Step.class);
-      begin(step.post, at);
-      if (step.post.number == post.number) {
-        Activity activity = new Activity();
-        activity.label = summary(event);
-        activity.name = asked.getActivityType().getName();
-        activity.scheduled = at;
-        scheduled.put(event.getEventId(), activity);
-        post.activities.add(activity);
-      }
-    }
-
-    /** End a post that a person stopped, with whatever was open in it. */
-    private void stop(Post stopped, double at) {
-      if (stopped.number == post.number) {
-        post.ended = at;
-        for (Activity activity : post.activities) {
-          activity.ended = open(activity.ended) ? Double.valueOf(at) : activity.ended;
-        }
-        for (Wait wait : post.waits) {
-          wait.ended = open(wait.ended) ? Double.valueOf(at) : wait.ended;
-        }
-      }
-    }
-
-    /** Follow an activity to its end, and the post to its. */
+    /** Follow an activity to its end. */
     private void follow(HistoryEvent event, double at) {
       if (event.hasActivityTaskStartedEventAttributes()) {
         ActivityTaskStartedEventAttributes started = event.getActivityTaskStartedEventAttributes();
@@ -497,9 +456,10 @@ public final class History {
         Activity activity = scheduled.get(completed.getScheduledEventId());
         if (activity != null) {
           activity.ended = at;
-          activity.outcome = read(completed.getResult().getPayloads(0), Outcome.class);
-          if (activity.outcome != null && activity.outcome.status.equals("done")) {
-            post.ended = at;
+          if (activity.name.equals(MODEL)) {
+            activity.reply = read(completed.getResult().getPayloads(0), ModelReply.class);
+          } else {
+            activity.used = read(completed.getResult().getPayloads(0), ToolUse.class);
           }
         }
       } else if (event.hasActivityTaskFailedEventAttributes()) {
@@ -507,7 +467,22 @@ public final class History {
         Activity activity = scheduled.get(failed.getScheduledEventId());
         if (activity != null) {
           activity.ended = at;
-          post.ended = at;
+          activity.failure = failed.getFailure().getMessage();
+        }
+      } else if (event.hasActivityTaskTimedOutEventAttributes()) {
+        ActivityTaskTimedOutEventAttributes timedOut = event.getActivityTaskTimedOutEventAttributes();
+        Activity activity = scheduled.get(timedOut.getScheduledEventId());
+        if (activity != null) {
+          activity.ended = at;
+          String message = timedOut.getFailure().getMessage();
+          activity.failure = message.isEmpty() ? "it timed out" : message;
+        }
+      } else if (event.hasActivityTaskCanceledEventAttributes()) {
+        ActivityTaskCanceledEventAttributes canceled = event.getActivityTaskCanceledEventAttributes();
+        Activity activity = scheduled.get(canceled.getScheduledEventId());
+        if (activity != null) {
+          activity.ended = at;
+          activity.failure = "cancelled";
         }
       }
     }

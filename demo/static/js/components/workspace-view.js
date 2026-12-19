@@ -2,7 +2,7 @@
  * <workspace-view>: the files in a conversation's workspace, the one folder the agent works in. Pressing a file shows
  * what is in it. They are read from this computer's disk, not from Temporal.
  *
- * `follow(view, chat)` chooses the conversation.
+ * `follow(chat)` chooses the conversation.
  *
  * @author Roger Murphy <roger.murphy@emeraldcoastsystemsgroup.com>
  * @version 1.0.0
@@ -25,10 +25,9 @@ class WorkspaceView extends HTMLElement {
   /**
    * Show another conversation's files.
    *
-   * @param {string} view `inside` or `outside`.
    * @param {?string} chat The conversation's id.
    */
-  follow(view, chat) {
+  follow(chat) {
     this.stop?.();
     this.last = "";
     this.name = "";
@@ -36,7 +35,7 @@ class WorkspaceView extends HTMLElement {
       this.#say("The files the agent makes appear here.");
       return;
     }
-    this.path = `/api/chat/${view}/${chat}/files`;
+    this.path = `/api/chat/${chat}/files`;
     this.stop = every(2000, () => this.#refresh());
   }
 

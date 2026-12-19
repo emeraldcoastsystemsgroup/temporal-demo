@@ -1,14 +1,13 @@
 /*
  * What the tests run to compare the agent's plain logic in Java with Python's: `tests/test_agent_languages.py`.
  *
- *     ./bin/java agent.Check handed < cases.jsonl       what a harness is told that it has missed
  *     ./bin/java agent.Check actions < cases.jsonl      a tool call in plain words, and the action it stands for
- *     ./bin/java agent.Check outcome < cases.jsonl      the record of a turn, from the harness's report
- *     ./bin/java agent.Check turns < cases.jsonl        a post taken apart into its turns
+ *     ./bin/java agent.Check tools < cases.jsonl        a tool call's arguments, and whether a person must agree
+ *     ./bin/java agent.Check blobs < cases.jsonl        values kept beside the history, and read back
+ *     ./bin/java agent.Check turns < cases.jsonl        a post's model calls, each with the request it sent
  *     ./bin/java agent.Check compared < cases.jsonl     two choices, compared by plain code
  *     ./bin/java agent.Check sums < cases.jsonl         the tries of a comparison added up, and the decision
  *     ./bin/java agent.Check stream < cases.jsonl       a model's answer, read as it is written
- *     ./bin/java agent.Check fits < cases.jsonl         whether Temporal can store a record
  *     ./bin/java agent.Check titles < cases.jsonl       the memo of a workflow that answers people
  *     ./bin/java agent.Check models < cases.jsonl       the list of models, the default, and a request made ready
  *     ./bin/java agent.Check words < cases.jsonl        the fixed texts and settings
@@ -26,12 +25,12 @@ import agent.Analysis.Try;
 import agent.History.Activity;
 import agent.History.PostRecord;
 import agent.History.Said;
-import agent.History.ToolCall;
 import agent.History.Turn;
 import agent.Models.Model;
 import agent.Rerun.TurnRef;
-import agent.Shared.Entry;
-import agent.Shared.Outcome;
+import agent.Shared.BlobRef;
+import agent.Shared.ModelReply;
+import agent.Shared.ToolCall;
 import blocks.Connect;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.google.protobuf.util.JsonFormat;
@@ -40,7 +39,6 @@ import io.temporal.client.schedules.Schedule;
 import io.temporal.client.schedules.ScheduleActionStartWorkflow;
 import io.temporal.client.schedules.ScheduleCalendarSpec;
 import io.temporal.common.WorkflowExecutionHistory;
-import io.temporal.failure.ApplicationFailure;
 import io.temporal.worker.WorkerFactory;
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -72,17 +70,12 @@ public final class Check {
     for (String text = given.readLine(); text != null; text = given.readLine()) {
       Map<String, Object> input = Text.map(Text.parse(text));
       Object result;
-      if (check.equals("handed")) {
-        List<Entry> log = Shared.JSON.convertValue(input.get("log"), new TypeReference<List<Entry>>() {});
-        result = Shared.handedOver(log, String.valueOf(input.get("harness")));
-      } else if (check.equals("actions")) {
+      if (check.equals("actions")) {
         result = action(input);
-      } else if (check.equals("outcome")) {
-        List<Map<String, Object>> messages = new ArrayList<>();
-        for (Object message : Text.list(input.get("messages"))) {
-          messages.add(Text.map(message));
-        }
-        result = ActivitiesImpl.outcome(Text.map(input.get("report")), messages);
+      } else if (check.equals("tools")) {
+        result = tools(input);
+      } else if (check.equals("blobs")) {
+        result = blobs(input);
       } else if (check.equals("turns")) {
         result = turns(input);
       } else if (check.equals("compared")) {
@@ -91,8 +84,6 @@ public final class Check {
         result = sums(input);
       } else if (check.equals("stream")) {
         result = stream(input);
-      } else if (check.equals("fits")) {
-        result = fits(input);
       } else if (check.equals("titles")) {
         result = Start.titleMemo(String.valueOf(input.get("text")));
       } else if (check.equals("models")) {
@@ -102,8 +93,8 @@ public final class Check {
       } else if (check.equals("replay")) {
         result = replay(input);
       } else {
-        System.err.println("usage: agent.Check handed | actions | outcome | turns | compared | sums | stream | fits | "
-            + "titles | models | words | replay");
+        System.err.println("usage: agent.Check actions | tools | blobs | turns | compared | sums | stream | titles | "
+            + "models | words | replay");
         System.exit(2);
         return;
       }
@@ -122,21 +113,67 @@ public final class Check {
     return result;
   }
 
-  /** Take apart a post that has one step with the given outcome. */
+  /** Read a tool call's arguments, say whether a person must agree to it, and name the queues. */
+  private static Map<String, Object> tools(Map<String, Object> input) {
+    ToolCall call = Shared.JSON.convertValue(input.get("call"), ToolCall.class);
+    Map<String, Object> result = new LinkedHashMap<>();
+    result.put("arguments", Toolbox.arguments(call));
+    result.put("words", Toolbox.shopWords(call));
+    result.put("privileged", Toolbox.privileged(call));
+    result.put("question", Toolbox.question(call));
+    String[] plain = Actions.plain(call.name, call.arguments);
+    result.put("label", Text.first(plain[0] + ": " + plain[1], PostWorkflowImpl.LABEL_LENGTH));
+    result.put("offered", Toolbox.TOOLS);
+    List<String> queues = new ArrayList<>();
+    for (Object queue : Text.list(input.get("queues"))) {
+      queues.add(Shared.privilegedQueue(String.valueOf(queue)));
+    }
+    result.put("queues", queues);
+    return result;
+  }
+
+  /** Keep a value and a text, and read back what the other language kept. */
+  private static Map<String, Object> blobs(Map<String, Object> input) {
+    String scope = String.valueOf(input.get("scope"));
+    Map<String, Object> result = new LinkedHashMap<>();
+    BlobRef json = Blobs.putJson(input.get("value"), scope);
+    result.put("json", json);
+    result.put("read", Blobs.getJson(json));
+    Blobs.Kept kept = Blobs.keep(String.valueOf(input.get("text")), scope);
+    result.put("kept", Arrays.asList(kept.preview, kept.full));
+    result.put("whole", Blobs.whole(kept.preview, kept.full));
+    if (input.get("theirs") != null) {
+      BlobRef theirs = Shared.JSON.convertValue(input.get("theirs"), BlobRef.class);
+      try {
+        result.put("theirs", new String(Blobs.get(theirs), StandardCharsets.UTF_8));
+      } catch (Blobs.BlobError refused) {
+        result.put("theirs", "BlobError: " + refused.getMessage());
+      } catch (IllegalArgumentException refused) {
+        result.put("theirs", "ValueError: " + refused.getMessage());
+      }
+    }
+    return result;
+  }
+
+  /** List the model calls of a post whose model calls answered as given. */
   private static List<Map<String, Object>> turns(Map<String, Object> input) {
     PostRecord post = new PostRecord();
     post.workflowId = "post-1-1";
     post.number = 1;
     post.text = String.valueOf(input.get("text"));
-    Activity step = new Activity();
-    step.outcome = Shared.JSON.convertValue(input.get("outcome"), Outcome.class);
-    post.activities.add(step);
+    for (Object each : Text.list(input.get("replies"))) {
+      Activity step = new Activity();
+      step.name = History.MODEL;
+      step.reply = Shared.JSON.convertValue(each, ModelReply.class);
+      post.activities.add(step);
+    }
     List<Map<String, Object>> result = new ArrayList<>();
     for (Turn turn : History.turns(post)) {
       Map<String, Object> one = new LinkedHashMap<>();
       one.put("number", turn.number);
       one.put("request", turn.request);
       one.put("text", turn.said.text);
+      one.put("tools", turn.said.tools);
       one.put("action", turn.said.action());
       one.put("shown", turn.said.shown());
       one.put("full", turn.said.full());
@@ -190,24 +227,6 @@ public final class Check {
     return result;
   }
 
-  /** Say whether a record with a context of some length can be stored, and if not, why. */
-  private static String fits(Map<String, Object> input) {
-    Outcome outcome = new Outcome();
-    outcome.status = "done";
-    StringBuilder context = new StringBuilder();
-    String piece = String.valueOf(input.get("piece"));
-    for (int count = ((Number) input.get("times")).intValue(); count > 0; count--) {
-      context.append(piece);
-    }
-    outcome.context = context.toString();
-    try {
-      ActivitiesImpl.fits(outcome);
-      return "";
-    } catch (ApplicationFailure refused) {
-      return refused.getType() + ", " + refused.isNonRetryable() + ": " + refused.getOriginalMessage();
-    }
-  }
-
   /** List the models as the settings have them, and make a request ready for each. */
   private static Map<String, Object> models(Map<String, Object> input) {
     List<Object> offered = new ArrayList<>();
@@ -244,7 +263,7 @@ public final class Check {
     List<String> settings = new ArrayList<>();
     for (Object each : Text.list(input.get("fields"))) {
       List<Object> pair = Text.list(each);
-      settings.add(Library.fieldSetting(String.valueOf(pair.get(0)), String.valueOf(pair.get(1))));
+      settings.add(Models.fieldSetting(String.valueOf(pair.get(0)), String.valueOf(pair.get(1))));
     }
     result.put("settings", settings);
     if (input.get("choose") != null) {
@@ -264,12 +283,18 @@ public final class Check {
     result.put("refused", Rerun.REFUSED);
     result.put("numbers", Arrays.asList(
         Rerun.LONGEST_ANSWER, Rerun.MOST_SHOWN, Rerun.MOST_KEPT, Rerun.MOST_SEARCHED, Compare.TRIES, Tune.MOST_TURNS,
-        Tune.TIMES, Shared.MAX_TURNS, Shared.APPROVAL_SECONDS, Shared.MOST_HANDED_OVER, ActivitiesImpl.MAX_TOOL_TEXT,
-        ActivitiesImpl.MOST_STORED, Analysis.ENOUGH, History.MOST_KEPT, Start.TITLE_LENGTH));
+        Tune.TIMES, Shared.MAX_TURNS, Shared.APPROVAL_SECONDS, Shared.PREVIEW, ActivitiesImpl.SHELL_SECONDS,
+        ActivitiesImpl.FILE_SECONDS, PostWorkflowImpl.MODEL_SECONDS, PostWorkflowImpl.TOOL_SECONDS,
+        PostWorkflowImpl.LABEL_LENGTH, ConversationWorkflowImpl.KEEP_ENTRIES, Sandbox.MOST_OUTPUT, Shop.STOCK_SECONDS,
+        Analysis.ENOUGH, History.MOST_KEPT, Start.TITLE_LENGTH));
     result.put("shares", Arrays.asList(Analysis.CONFIDENCE, Analysis.FASTER, Analysis.STREAMED));
     result.put("texts", Arrays.asList(
-        Shared.STOPPED, Shared.STOPPED_TEXT, Shared.DECLINED, Shared.OPENCODE_ID, History.PERSON, History.STOP,
-        Actions.ANSWER, Client.API_PASSWORD, Client.PROVIDER, Client.WORK, Start.TITLE, Models.CALLED));
+        Shared.STOPPED, Shared.STOPPED_TEXT, Shared.DECLINED, History.PERSON, History.MODEL, Actions.ANSWER,
+        Sandbox.WORK, Start.TITLE, Models.CALLED, Shop.USAGE, Shop.PROCESSES));
+    result.put("lists", Arrays.asList(
+        ActivitiesImpl.REFUSED, ActivitiesImpl.FILES, Toolbox.READ_ONLY, Toolbox.PRIVILEGED, Sandbox.SYSTEM,
+        History.CLOSED));
+    result.put("stock", Shop.STOCK);
     result.put("least", Arrays.asList(
         Analysis.atLeast(0, 0), Analysis.atLeast(3, 3), Analysis.atLeast(20, 20), Analysis.atLeast(10, 20),
         Analysis.atLeast(17, 20), Analysis.atLeast(1, 7)));

@@ -1,6 +1,13 @@
-"""Read back what Temporal stored while the agent answered a post: each step, each wait, and each turn's input.
+"""Read back what Temporal stored while the agent answered a post: each model call, each tool, each wait for a person.
 
-Nothing here asks the harness. A finished post cannot change any more, so it is read once and kept.
+A post is one workflow, ``PostWorkflow``, so its history is all about it. Each ``call_model`` activity has the model's
+answer and how long it took, each tool's activity what came back, and the next model call's input the tools' results
+as the model got them, a person's refusal included. The context itself is kept in ``blobs.py``; the history has the
+reference, and ``turns`` reads it back.
+
+Every value is read through the client's converter, its codec included, so an encrypted history reads the same.
+
+A finished post cannot change any more, so it is read once and kept.
 
 Author: Roger Murphy <roger.murphy@emeraldcoastsystemsgroup.com>
 Version: 1.0.0
@@ -16,22 +23,33 @@ from temporalio.api.common.v1 import Payload
 from temporalio.api.history.v1 import HistoryEvent
 from temporalio.client import Client
 
+from . import blobs
 from .actions import ANSWER, action_of, plain
-from .shared import Ask, ModelCall, Outcome, Post, Step, ToolUse
+from .shared import ModelCall, ModelReply, ModelRequest, Post, ToolCall, ToolRequest, ToolUse
 
 PERSON = "deadline for: "
 """How ``blocks.human.HumanTask`` labels the timer of a person's decision."""
 
-STOP = "stop_agent"
-"""The activity that follows when a person stops a post (``activities.stop_agent``). It answers nothing."""
+MODEL = "call_model"
+"""The activity of one model call. Every other activity of a post is a tool."""
 
 MOST_KEPT = 200
 """How many finished posts are kept in memory."""
 
+CLOSED = (
+    "workflow_execution_completed_event_attributes",
+    "workflow_execution_failed_event_attributes",
+    "workflow_execution_canceled_event_attributes",
+    "workflow_execution_terminated_event_attributes",
+    "workflow_execution_timed_out_event_attributes",
+    "workflow_execution_continued_as_new_event_attributes",
+)
+"""The events that end a workflow."""
+
 
 @dataclass
 class Activity:
-    """One activity of a post: one turn from inside, the whole post from outside. Times are Unix seconds."""
+    """One activity of a post: a model call or a tool. Times are Unix seconds."""
 
     label: str
     name: str
@@ -39,7 +57,14 @@ class Activity:
     started: float | None = None
     ended: float | None = None
     attempts: int = 1
-    outcome: Outcome | None = None
+    asked: ModelRequest | ToolRequest | None = None
+    """Its input."""
+    reply: ModelReply | None = None
+    """What a model call answered."""
+    used: ToolUse | None = None
+    """What a tool gave."""
+    failure: str = ""
+    """Why it failed, when it did."""
 
 
 @dataclass
@@ -61,39 +86,27 @@ class PostRecord:
     ended: float | None = None
     activities: list[Activity] = field(default_factory=list)
     waits: list[Wait] = field(default_factory=list)
-    harness: str = ""
+    model: str = ""
+    status: str = "running"
+    """running, completed, failed, canceled, terminated or timed_out."""
 
     @property
     def calls(self) -> list[ModelCall]:
-        """Every call of the model, once. The step before a person's decision and the one after it report the same."""
-        outcomes = [activity.outcome for activity in self.activities if activity.outcome]
-        return list({call.began: call for outcome in outcomes for call in outcome.calls}.values())
+        """Every call of the model that finished, in order."""
+        return [activity.reply.call for activity in self.activities if activity.reply and activity.reply.call]
 
     @property
     def tools(self) -> list[ToolUse]:
-        """Every tool the model used, once, as the last step that reports it has it."""
-        outcomes = [activity.outcome for activity in self.activities if activity.outcome]
-        used = [tool for outcome in outcomes for tool in outcome.tools if outcome.status != "asks"]
-        waiting = outcomes[-1].tools if outcomes and outcomes[-1].status == "asks" else []
-        return used + waiting
+        """Every tool the model used, as the model got its result, a person's refusal included, in order.
 
-
-@dataclass
-class ToolCall:
-    """A tool the model asked for, with everything it was given."""
-
-    name: str
-    arguments: str
-
-    @property
-    def action(self) -> str:
-        """The action this call stands for."""
-        return action_of(*plain(self.name, self.arguments))
-
-    @property
-    def shown(self) -> str:
-        """Its input as the pages show it: the command, the file's name, or all of it."""
-        return plain(self.name, self.arguments)[1]
+        The results that a later model call was given are the ones it read. A tool after the last model call has its
+        own activity's result.
+        """
+        asked = [activity.asked for activity in self.activities if isinstance(activity.asked, ModelRequest)]
+        given = [result for request in asked for result in request.results]
+        last = max((place for place, activity in enumerate(self.activities) if activity.name == MODEL), default=-1)
+        after = [activity.used for activity in self.activities[last + 1 :] if activity.used]
+        return given + after
 
 
 @dataclass
@@ -106,12 +119,12 @@ class Said:
     @property
     def action(self) -> str:
         """What it chose to do."""
-        return " and ".join(tool.action for tool in self.tools) or ANSWER
+        return " and ".join(action_of(*plain(tool.name, tool.arguments)) for tool in self.tools) or ANSWER
 
     @property
     def shown(self) -> str:
         """The choice in one line."""
-        return "; ".join(tool.shown for tool in self.tools) or self.text
+        return "; ".join(plain(tool.name, tool.arguments)[1] for tool in self.tools) or self.text
 
     @property
     def full(self) -> str:
@@ -134,8 +147,8 @@ async def read_post(client: Client, workflow_id: str, number: int) -> PostRecord
 
     Args:
         client: The connection to Temporal.
-        workflow_id: The workflow's id: the post's own from inside, the conversation's from outside.
-        number: The post's number. From outside, the workflow holds several.
+        workflow_id: The post's workflow, ``post-<chat>-<number>``.
+        number: The post's number.
 
     Returns:
         The post. One that is still being answered has an open end.
@@ -153,46 +166,62 @@ async def read_post(client: Client, workflow_id: str, number: int) -> PostRecord
 
 
 def turns(post: PostRecord) -> list[Turn]:
-    """Take a post apart into the turns it was made of, each with the exact input the model had.
-
-    Every turn's context is the one before it with something added, so the last one holds them all: cut it off before
-    each of the model's own messages. That is why a whole post needs only one stored context.
+    """List the model calls of a post, each with the exact request it sent, read back from ``blobs.py``.
 
     Args:
         post: The post.
 
     Returns:
-        The turns, oldest first. Without a stored context there are none.
+        The turns, oldest first. A call whose request is no longer kept is left out.
     """
-    outcomes = [activity.outcome for activity in post.activities if activity.outcome and activity.outcome.context]
-    if not outcomes:
-        return []
-    last = json.loads(outcomes[-1].context)
-    messages = last["messages"]
-    asked = max((place for place, message in enumerate(messages) if message["role"] == "user"), default=-1)
-    answered = [place for place in range(asked + 1, len(messages)) if messages[place]["role"] == "assistant"]
-    said = [_said(messages[place]) for place in answered]
-    if outcomes[-1].status == "done":
-        answered.append(len(messages))
-        said.append(Said(outcomes[-1].response))
-    calls = post.calls if len(post.calls) == len(said) else [None] * len(said)
-    return [
-        Turn(number, {**last, "messages": messages[:place]}, choice, call)
-        for number, (place, choice, call) in enumerate(zip(answered, said, calls, strict=True), start=1)
-    ]
+    found: list[Turn] = []
+    for activity in post.activities:
+        reply = activity.reply
+        if not reply or not reply.sent:
+            continue
+        try:
+            request = blobs.get_json(reply.sent)
+        except (blobs.BlobError, ValueError):
+            continue
+        tools = [ToolCall(tool.name, blobs.whole(tool.arguments, tool.full), tool.id) for tool in reply.tools]
+        found.append(Turn(len(found) + 1, request, Said(reply.text, tools), reply.call))
+    return found
 
 
 def as_step(activity: Activity) -> dict[str, Any]:
-    """Convert an activity to plain data for the pages: how it went, and everything it returned.
+    """Convert an activity to plain data for the pages: how it went, and what it returned.
 
     Args:
         activity: The activity.
 
     Returns:
-        The activity.
+        The activity. A model call has its answer, the tools it asks for and its tokens; a tool its result.
     """
-    facts = {"label": activity.label, "activity": activity.name, "attempts": activity.attempts}
-    return facts | (asdict(activity.outcome) if activity.outcome else {})
+    facts: dict[str, Any] = {
+        "label": activity.label,
+        "activity": activity.name,
+        "attempts": activity.attempts,
+        "done": activity.ended is not None,
+        "failure": activity.failure,
+    }
+    if reply := activity.reply:
+        call = reply.call
+        facts |= {
+            "kind": "model",
+            "response": reply.text,
+            "thinking": reply.thinking,
+            "tools": [
+                dict(zip(("name", "input"), plain(tool.name, tool.arguments), strict=True)) for tool in reply.tools
+            ],
+            "model": call.model if call else "",
+            "tokens_in": call.tokens_in if call else 0,
+            "tokens_out": call.tokens_out if call else 0,
+        }
+    elif used := activity.used:
+        facts |= {"kind": "tool", **asdict(used)}
+    else:
+        facts["kind"] = "model" if activity.name == MODEL else "tool"
+    return facts
 
 
 _kept: dict[tuple[str, int], PostRecord] = {}
@@ -200,7 +229,7 @@ _kept: dict[tuple[str, int], PostRecord] = {}
 
 
 class _Reader:
-    """Folds a history's events into one post, leaving out the events of the conversation's other posts."""
+    """Folds a post's history into one ``PostRecord``."""
 
     def __init__(self, client: Client, post: PostRecord) -> None:
         """Start with an empty post.
@@ -210,7 +239,6 @@ class _Reader:
             post: The post to fill in.
         """
         self._client, self.post = client, post
-        self._current = 0  # the post that the events are about now
         self._scheduled: dict[int, Activity] = {}
         self._waits: dict[int, Wait] = {}
 
@@ -222,52 +250,41 @@ class _Reader:
         """
         at = event.event_time.ToMicroseconds() / 1e6
         if event.HasField("workflow_execution_started_event_attributes"):
-            first = event.workflow_execution_started_event_attributes
-            if first.workflow_type.name == "PostWorkflow":
-                self._begin(await self._read(first.input.payloads[0], Post), at)
+            started = event.workflow_execution_started_event_attributes
+            post: Post = await self._read(started.input.payloads[0], Post)
+            self.post.text, self.post.model, self.post.began = post.text, post.model, at
         elif event.HasField("activity_task_scheduled_event_attributes"):
-            await self._schedule(event, at)
+            scheduled = event.activity_task_scheduled_event_attributes
+            name = scheduled.activity_type.name
+            kind = ModelRequest if name == MODEL else ToolRequest
+            activity = Activity(await self._summary(event), name, at)
+            activity.asked = await self._read(scheduled.input.payloads[0], kind)
+            self._scheduled[event.event_id] = activity
+            self.post.activities.append(activity)
         elif event.HasField("timer_started_event_attributes"):
-            if self._current == self.post.number and (await self._summary(event)).startswith(PERSON):
+            if (await self._summary(event)).startswith(PERSON):
                 self._waits[event.event_id] = Wait(at)
                 self.post.waits.append(self._waits[event.event_id])
         elif event.HasField("timer_fired_event_attributes"):
             self._decided(event.timer_fired_event_attributes.started_event_id, at)
         elif event.HasField("timer_canceled_event_attributes"):
             self._decided(event.timer_canceled_event_attributes.started_event_id, at)
+        elif (closed := event.WhichOneof("attributes")) in CLOSED:
+            self._end(str(closed), at)
         else:
             await self._follow(event, at)
 
-    def _begin(self, post: Post, at: float) -> None:
-        """Note which post the events are about from here on."""
-        self._current = post.number
-        if post.number == self.post.number:
-            self.post.text, self.post.harness, self.post.began = post.text, post.harness, self.post.began or at
-
-    async def _schedule(self, event: HistoryEvent, at: float) -> None:
-        """Add an activity. From outside, the first one of a post is also the post's beginning."""
-        scheduled = event.activity_task_scheduled_event_attributes
-        if scheduled.activity_type.name == STOP:
-            self._stop(await self._read(scheduled.input.payloads[0], Post), at)
-            return
-        step: Step = await self._read(scheduled.input.payloads[0], Step)
-        self._begin(step.post, at)
-        if step.post.number == self.post.number:
-            activity = Activity(await self._summary(event), scheduled.activity_type.name, at)
-            self._scheduled[event.event_id] = activity
-            self.post.activities.append(activity)
-
-    def _stop(self, post: Post, at: float) -> None:
-        """End a post that a person stopped, with whatever was open in it."""
-        if post.number == self.post.number:
-            self.post.ended = at
-            for activity in self.post.activities:
-                activity.ended = activity.ended or at
-            for wait in self.post.waits:
-                wait.ended = wait.ended or at
+    def _end(self, closed: str, at: float) -> None:
+        """End the post, with whatever was open in it."""
+        self.post.ended = at
+        self.post.status = closed.removeprefix("workflow_execution_").removesuffix("_event_attributes")
+        for activity in self.post.activities:
+            activity.ended = activity.ended or at
+        for wait in self.post.waits:
+            wait.ended = wait.ended or at
 
     async def _follow(self, event: HistoryEvent, at: float) -> None:
-        """Follow an activity to its end, and the post to its."""
+        """Follow an activity to its end."""
         if event.HasField("activity_task_started_event_attributes"):
             started = event.activity_task_started_event_attributes
             if activity := self._scheduled.get(started.scheduled_event_id):
@@ -276,13 +293,25 @@ class _Reader:
             completed = event.activity_task_completed_event_attributes
             if activity := self._scheduled.get(completed.scheduled_event_id):
                 activity.ended = at
-                activity.outcome = await self._read(completed.result.payloads[0], Outcome)
-                if activity.outcome and activity.outcome.status == "done":
-                    self.post.ended = at
+                if activity.name == MODEL:
+                    activity.reply = await self._read(completed.result.payloads[0], ModelReply)
+                else:
+                    activity.used = await self._read(completed.result.payloads[0], ToolUse)
         elif event.HasField("activity_task_failed_event_attributes"):
             failed = event.activity_task_failed_event_attributes
             if activity := self._scheduled.get(failed.scheduled_event_id):
-                activity.ended = self.post.ended = at
+                activity.ended = at
+                activity.failure = failed.failure.message
+        elif event.HasField("activity_task_timed_out_event_attributes"):
+            timed_out = event.activity_task_timed_out_event_attributes
+            if activity := self._scheduled.get(timed_out.scheduled_event_id):
+                activity.ended = at
+                activity.failure = timed_out.failure.message or "it timed out"
+        elif event.HasField("activity_task_canceled_event_attributes"):
+            canceled = event.activity_task_canceled_event_attributes
+            if activity := self._scheduled.get(canceled.scheduled_event_id):
+                activity.ended = at
+                activity.failure = "cancelled"
 
     def _decided(self, started_event_id: int, at: float) -> None:
         """End a wait for a person."""
@@ -309,24 +338,23 @@ class _Reader:
         return value
 
 
-def _said(message: dict[str, Any]) -> Said:
-    """Read the model's own message, as the next request repeats it."""
-    content = message.get("content") or ""
-    if isinstance(content, list):
-        content = "\n".join(part.get("text", "") for part in content)
-    calls = [call["function"] for call in message.get("tool_calls") or []]
-    return Said(content.strip(), [ToolCall(call["name"], call["arguments"]) for call in calls])
-
-
 def _sorted(arguments: str) -> str:
-    """Write a tool's arguments so that two calls that mean the same are the same text. The description is left out."""
+    """Write a tool's arguments so that two calls that mean the same are the same text."""
     try:
         given = json.loads(arguments)
     except ValueError:
         return arguments
-    if isinstance(given, dict):
-        given.pop("description", None)
     return json.dumps(given, sort_keys=True)
 
 
-__all__ = ["Activity", "Ask", "PostRecord", "Said", "ToolCall", "Turn", "Wait", "as_step", "read_post", "turns"]
+__all__ = [
+    "Activity",
+    "PostRecord",
+    "Said",
+    "ToolCall",
+    "Turn",
+    "Wait",
+    "as_step",
+    "read_post",
+    "turns",
+]

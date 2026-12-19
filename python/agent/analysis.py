@@ -307,7 +307,7 @@ def findings(post: PostRecord, steps: Sequence[Turn], now: float) -> list[str]:
         (spent.tools, "the tools. A faster model would not help here."),
         (spent.writing, f"the model writing {tokens:,} tokens, {speed}. A faster model or shorter answers would help."),
         (spent.reading, "the model reading its context before the first word. A shorter context would help."),
-        (spent.rest, "everything between the actions: Temporal, retries, and the harness."),
+        (spent.rest, "everything between the actions: Temporal, retries, and the worker."),
     ]
     found = [
         f"{seconds / spent.total:.0%} of the time ({seconds:.1f} s) was {what}"

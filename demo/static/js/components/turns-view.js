@@ -1,9 +1,9 @@
 /**
- * <harness-view>: what the agent harness is doing at this moment, turn by turn: the text as the model writes it, the
- * tools it uses and what they print. It is read from the harness, not from Temporal, and none of it is stored.
+ * <turns-view>: what the agent did in the newest post, turn by turn: what the model thought and said, the tools it
+ * asked for, and what each one gave back. It is read from the post's history, so a turn appears when its model call
+ * has finished, and a tool's result when the tool has.
  *
- * `follow(view, chat)` chooses the conversation, and `asks` names the harness that has its newest post. Set `busy` while
- * it is being answered, and it looks more often.
+ * `follow(chat)` chooses the conversation. Set `busy` while it is being answered, and it looks more often.
  * Fires "live" with the turns of the newest post when something changed.
  *
  * @author Roger Murphy <roger.murphy@emeraldcoastsystemsgroup.com>
@@ -12,16 +12,17 @@
 import { api, every } from "../lib/api.js";
 import { el, prose, render } from "../lib/dom.js";
 
+/** How each state of a tool is shown. A tool that is done shows nothing extra. */
 const TOOL_STATE = {
   completed: "",
   error: "failed",
   running: "running",
-  streaming: "being written",
+  waiting: "next",
   asks: "waits for a person",
 };
 
-/** The turns of the newest post, as the harness has them now. */
-class HarnessView extends HTMLElement {
+/** The turns of the newest post. */
+class TurnsView extends HTMLElement {
   /** Say that nothing happened yet. */
   connectedCallback() {
     this.#say("The agent's turns appear here as they happen.");
@@ -35,35 +36,30 @@ class HarnessView extends HTMLElement {
   /**
    * Show another conversation.
    *
-   * @param {string} view `inside` or `outside`.
    * @param {?string} chat The conversation's id.
    */
-  follow(view, chat) {
+  follow(chat) {
     this.stop?.();
     this.last = "";
     if (!chat) {
       this.#say("The agent's turns appear here as they happen.");
       return;
     }
-    this.path = `/api/chat/${view}/${chat}/live`;
+    this.path = `/api/chat/${chat}/live`;
     let tick = 0;
-    this.stop = every(300, () => (this.busy || tick++ % 8 === 0 ? this.#refresh() : null));
+    this.stop = every(500, () => (this.busy || tick++ % 6 === 0 ? this.#refresh() : null));
   }
 
   /** Ask for the turns, and redraw if they changed. */
   async #refresh() {
     const path = this.path;
-    const live = await api(`${path}?harness=${this.asks ?? ""}`);
+    const live = await api(path);
     const text = JSON.stringify(live);
     if (path !== this.path || text === this.last) return;
     this.last = text;
     this.dispatchEvent(new CustomEvent("live", { detail: live.turns, bubbles: true }));
-    if (!live.running) {
-      this.#say("The harness is not running. It is being started again.");
-      return;
-    }
     if (!live.turns.length) {
-      this.#say("Nothing yet.");
+      this.#say(live.number ? "The model is reading the context." : "Nothing yet.");
       return;
     }
     const atEnd = this.scrollTop + this.clientHeight >= this.scrollHeight - 40;
@@ -81,12 +77,12 @@ class HarnessView extends HTMLElement {
   #turn(turn, number) {
     const box = el("section");
     const title = el("div", "row");
-    title.append(
-      el("b", "", `Turn ${number}`),
-      turn.error
-        ? el("span", "badge warn", "cut off")
-        : el("span", `badge ${turn.done ? "done" : "running"}`, turn.done ? "done" : "working"),
-    );
+    const state = turn.done
+      ? el("span", "badge done", "done")
+      : turn.error
+        ? el("span", "badge warn", `attempt ${turn.attempts}: ${turn.error}`)
+        : el("span", "badge running", "the model is answering");
+    title.append(el("b", "", `Turn ${number}`), state);
     box.append(title);
     if (turn.thinking) box.append(el("div", "thinking", turn.thinking));
     if (turn.text) box.append(prose(turn.text));
@@ -103,9 +99,9 @@ class HarnessView extends HTMLElement {
   }
 
   /**
-   * Draw one tool the model used.
+   * Draw one tool the model asked for.
    *
-   * @param {Object} tool The tool, its input and its output.
+   * @param {Object} tool The tool, its input, its output and its state.
    * @returns {HTMLElement} The tool.
    */
   #tool(tool) {
@@ -129,4 +125,4 @@ class HarnessView extends HTMLElement {
   }
 }
 
-customElements.define("harness-view", HarnessView);
+customElements.define("turns-view", TurnsView);

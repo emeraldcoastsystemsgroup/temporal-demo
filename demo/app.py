@@ -15,9 +15,9 @@ Pages, each under ``/<language>``:
     /distributed                    faults below the programs, and queues under load
     /integrations                   a real ticket system attached to Temporal, and what other products could do
     /training                       a model's training run that goes back past bad data, and forward again
-    /chat?view=<inside|outside>&id=<conversation id>    the agent chat, with each turn's steps, context and live output
-    /performance?view=<inside|outside>&id=<conversation id>&number=<post>    where an answer's time went, and how
-                                    another model does with the same inputs
+    /chat?id=<conversation id>      the agent chat, with each post's model calls, tools and context
+    /performance?id=<conversation id>&number=<post>    where an answer's time went, and how another model does with
+                                    the same inputs
     /watch?id=<workflow id>         the process view alone, for any workflow; with no id, a list to pick from
 
 API, each under ``/<language>`` as well:

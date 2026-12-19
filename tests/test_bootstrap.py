@@ -109,20 +109,6 @@ def test_the_checks_need_no_docker(monkeypatch: pytest.MonkeyPatch):
         bootstrap.preflight(docker=True)
 
 
-def test_a_failed_harness_download_warns_and_setup_goes_on(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-):
-    def offline(*command: str) -> None:
-        """Fail like a download without a network."""
-        raise subprocess.CalledProcessError(1, list(command))
-
-    monkeypatch.setattr(bootstrap, "ROOT", tmp_path)
-    monkeypatch.setattr(bootstrap.sandbox, "problem", lambda: "")
-    monkeypatch.setattr(bootstrap, "run", offline)
-    bootstrap.chat_harness(tmp_path / "python")
-    assert "python -m agent.install" in capsys.readouterr().out
-
-
 def java_checkout(root: Path, built: bool) -> None:
     """Make a checkout with one Java file, and with or without a build that is newer than it.
 
@@ -215,7 +201,7 @@ def test_a_failed_java_build_warns_and_setup_goes_on(
 
 def test_setup_says_why_the_chat_is_off(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]):
     monkeypatch.setattr(bootstrap.sandbox, "problem", lambda: "The system does not let bubblewrap make a sandbox.")
-    bootstrap.chat_harness(Path("python"))
+    bootstrap.chat_sandbox()
     assert "The chat is off: The system does not let bubblewrap make a sandbox." in capsys.readouterr().out
 
 

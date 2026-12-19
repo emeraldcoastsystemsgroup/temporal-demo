@@ -59,6 +59,18 @@ def shell(*commands: str) -> dict[str, Any]:
     return use(*(("shell", {"command": command}) for command in commands))
 
 
+def shop_call(command: str) -> dict[str, Any]:
+    """Script an answer that gives the order system one command.
+
+    Args:
+        command: The command and its arguments, such as ``stock laptop``.
+
+    Returns:
+        One entry for the script.
+    """
+    return use(("shop", {"command": command}))
+
+
 def refuse(status: int, **headers: str) -> dict[str, Any]:
     """Script an error.
 

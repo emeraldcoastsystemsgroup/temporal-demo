@@ -5,8 +5,8 @@ POST /api/performance/models/default            {"model"}: make a model the defa
 POST /api/performance/models/check              check all models now
 POST /api/performance/models/schedule           {"on": true | false}: switch the monthly check on or off
 GET  /api/performance/actions                   the actions the model chose over the newest posts, and their outcomes
-POST /api/performance/comparisons               {"view", "chat", "number", "model", "times"}: run a post's inputs again
-GET  /api/performance/{view}/{chat}/{number}    one post on a time axis, what would make it faster, and its comparison
+POST /api/performance/comparisons               {"chat", "number", "model", "times"}: run a post's inputs again
+GET  /api/performance/{chat}/{number}           one post on a time axis, what would make it faster, and its comparison
 
 Author: Roger Murphy <roger.murphy@emeraldcoastsystemsgroup.com>
 Version: 1.0.0
@@ -16,26 +16,25 @@ from __future__ import annotations
 
 import time
 from dataclasses import asdict
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Body, HTTPException, Request
 from temporalio.client import Client, WorkflowExecutionStatus, WorkflowFailureError
 from temporalio.service import RPCError
 
-from agent import harnesses, models, tune
+from agent import models, tune
 from agent.analysis import ENOUGH, Summary, count_actions, findings, patterns
 from agent.compare import CompareWorkflow, Comparison, Report
 from agent.history import read_post, turns
-from agent.shared import INSIDE, OPENCODE_ID, TASK_QUEUE, Post
+from agent.shared import TASK_QUEUE, post_id
 from tour.shared import workflow_url
 
 from . import chat_store, performance
-from .chat_api import described, workflow_of
+from .chat_api import described
 
 router = APIRouter(prefix="/api/performance")
 
 JsonBody = Annotated[dict[str, Any], Body()]
-View = Literal["inside", "outside"]
 
 TIMES = (1, 5, 20)
 """How often a comparison may give each model the same input."""
@@ -59,7 +58,6 @@ def _need_worker(request: Request) -> None:
     Args:
         request: The web request.
     """
-    request.app.state.pool.ensure_library()
     request.app.state.pool.ensure("agent", 1)
 
 
@@ -151,8 +149,8 @@ async def actions(request: Request) -> dict[str, Any]:
     """
     client = _client(request)
     posts = []
-    for view, chat, number in await chat_store.posts(client, POSTS_COUNTED):
-        posts.append(await read_post(client, workflow_of(view, chat, number), number))
+    for chat, number in await chat_store.posts(client, POSTS_COUNTED):
+        posts.append(await read_post(client, post_id(chat, number), number))
     finished = [post for post in posts if post.ended]
     table = performance.actions_table(count_actions(finished), patterns(finished))
     return {"posts": len(finished), **table}
@@ -167,12 +165,12 @@ async def compare(request: Request, body: JsonBody) -> dict[str, str]:
 
     Args:
         request: The web request.
-        body: The ``view``, the ``chat``, the post's ``number``, the ``model`` to try, and how many ``times``.
+        body: The ``chat``, the post's ``number``, the ``model`` to try, and how many ``times``.
 
     Returns:
         The comparison's workflow.
     """
-    view, chat, number = str(body.get("view", INSIDE)), str(body.get("chat", "")), int(body.get("number", 0))
+    chat, number = str(body.get("chat", "")), int(body.get("number", 0))
     times = int(body.get("times", 1))
     if times not in TIMES:
         raise HTTPException(400, f"an input can be given {', '.join(map(str, TIMES))} times")
@@ -185,21 +183,21 @@ async def compare(request: Request, body: JsonBody) -> dict[str, str]:
     _need_worker(request)
     handle = await _client(request).start_workflow(
         CompareWorkflow.run,
-        Comparison(model.id, workflow_of(view, chat, number), number, times=times),
-        id=f"{_comparison(view, chat, number)}{time.strftime('%H%M%S')}",
+        Comparison(model.id, post_id(chat, number), number, times=times),
+        id=f"{_comparison(chat, number)}{time.strftime('%H%M%S')}",
         task_queue=TASK_QUEUE,
     )
     return {"id": handle.id}
 
 
-def _comparison(view: str, chat: str, number: int) -> str:
+def _comparison(chat: str, number: int) -> str:
     """How the ids of a post's comparisons start."""
-    return f"compare-{view}-{chat}-{number}-"
+    return f"compare-{chat}-{number}-"
 
 
-async def _last_comparison(client: Client, view: str, chat: str, number: int) -> dict[str, Any] | None:
+async def _last_comparison(client: Client, chat: str, number: int) -> dict[str, Any] | None:
     """Read the newest comparison of a post, also while it goes on."""
-    query = f"WorkflowType = 'CompareWorkflow' AND WorkflowId STARTS_WITH '{_comparison(view, chat, number)}'"
+    query = f"WorkflowType = 'CompareWorkflow' AND WorkflowId STARTS_WITH '{_comparison(chat, number)}'"
     async for found in client.list_workflows(query, limit=1):
         handle = client.get_workflow_handle_for(CompareWorkflow.run, found.id)
         running = found.status == WorkflowExecutionStatus.RUNNING
@@ -230,23 +228,22 @@ def _url(client: Client, workflow_id: str) -> str:
 # ------------------------------------------------------------------------------------------------ one post
 
 
-@router.get("/{view}/{chat}/{number}")
-async def one_post(request: Request, view: View, chat: str, number: int) -> dict[str, Any]:
+@router.get("/{chat}/{number}")
+async def one_post(request: Request, chat: str, number: int) -> dict[str, Any]:
     """Return where one post's time went, what would make it faster, and how another model did on it.
 
     Args:
         request: The web request.
-        view: ``inside`` or ``outside``: where Temporal goes round the agent.
         chat: The conversation's id.
         number: The post's number. Zero for the newest.
     """
     if not chat.isalnum():
         raise HTTPException(404, "there is no such conversation")
     client, now = _client(request), time.time()
-    count = await chat_store.count_posts(client, view, chat)
+    count = await chat_store.count_posts(client, chat)
     number = number or count
     try:
-        post = await read_post(client, workflow_of(view, chat, number), number)
+        post = await read_post(client, post_id(chat, number), number)
     except RPCError as error:
         raise HTTPException(404, f"there is no conversation {chat}") from error
     steps = turns(post)
@@ -256,10 +253,10 @@ async def one_post(request: Request, view: View, chat: str, number: int) -> dict
         "posts": count,
         "number": number,
         "text": post.text,
-        "harness": harnesses.find(post.harness or OPENCODE_ID).label,
+        "model": names.get(post.model, post.model),
         "run": performance.picture(post, now, names) if post.began else None,
         "turns": len(steps),
         "findings": findings(post, steps, now) if post.ended else [],
-        "url": _url(client, Post(chat, number, "").id if view == INSIDE else post.workflow_id),
-        "comparison": await _last_comparison(client, view, chat, number),
+        "url": _url(client, post.workflow_id),
+        "comparison": await _last_comparison(client, chat, number),
     }

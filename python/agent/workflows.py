@@ -1,10 +1,14 @@
-"""The same harness, wrapped in two ways. Both workflows store what the model was sent and what it answered.
+"""The agent's loop, run by Temporal itself: a conversation, and one workflow for each post.
 
-``PostWorkflow`` looks from inside: it is one post, and every agentic turn is an activity. Temporal sees each trip
-round the harness's loop, so it can retry one, time one, count them, and wait between two of them.
+``ConversationWorkflow`` is the conversation. A person's post arrives by the update ``post``; the conversation starts
+a child ``PostWorkflow`` for it, waits for the answer, and keeps what the model has read so far for the next post.
 
-``ConversationWorkflow`` looks from outside: it is the whole conversation, and every post is one activity, from the
-question to the response. What happens in between is the harness's own business.
+``PostWorkflow`` is the agentic loop: ask the model, run each tool it asks for, give it what came back, and ask again,
+until it answers without a tool. Each model call is an activity and each tool is one, so the history has a record of
+every step, a crash repeats only the step it cut off, and Temporal's retry policy covers a model that is down.
+
+A tool that changes something in the order system waits for a person first (``HumanTask``), and then runs on a task
+queue of its own. Nobody answering is a no, and the model is told so.
 
 Author: Roger Murphy <roger.murphy@emeraldcoastsystemsgroup.com>
 Version: 1.0.0
@@ -13,158 +17,125 @@ Version: 1.0.0
 from __future__ import annotations
 
 import asyncio
-import contextlib
-from collections.abc import Awaitable, Callable
 from datetime import timedelta
 from typing import Any
 
 from temporalio import workflow
-from temporalio.exceptions import ActivityError, ApplicationError, is_cancelled_exception
+from temporalio.exceptions import ApplicationError, ChildWorkflowError, is_cancelled_exception
 
 from blocks.human import HumanTask
-from blocks.policy import limited_options, step_options
+from blocks.policy import STEPS_QUEUE, step_options
 
 with workflow.unsafe.imports_passed_through():
-    from . import activities
+    from . import activities, toolbox
+    from .actions import plain
 from .shared import (
     APPROVAL_SECONDS,
+    DECLINED,
     MAX_TURNS,
-    OUTSIDE,
     STOPPED,
     STOPPED_TEXT,
-    Answer,
-    Ask,
     Conversation,
     Entry,
-    Outcome,
+    ModelReply,
+    ModelRequest,
     Post,
     Reply,
-    Step,
-    handed_over,
+    ToolCall,
+    ToolRequest,
+    ToolUse,
+    privileged_queue,
 )
 
-TURN_SECONDS, POST_SECONDS = 600, 1800
-"""The longest one turn, and one whole post, may take."""
-
-STOP_SECONDS, STOP_TRIES = 10, 3
-"""How long the harness gets to let go of a post that was stopped, and how often it is asked."""
+MODEL_SECONDS, TOOL_SECONDS = 300, 150
+"""The longest one model call, and one tool, may take."""
 
 KEEP_ENTRIES = 200
 """How many lines of the conversation the next run of its workflow starts with."""
 
-
-class AsksPeople(HumanTask):
-    """What both workflows do when a person has a say: the agent needs an agreement, or is told to stop."""
-
-    async def until_decided(self, step: Step, work: Callable[[Step], Awaitable[Outcome]]) -> Outcome:
-        """Do the work, asking a person whenever the agent must. While it waits, no worker and no model is busy.
-
-        Args:
-            step: The step to carry out.
-            work: Carries the step out, as an activity.
-
-        Returns:
-            The outcome, once no question is open.
-        """
-        outcome = await work(step)
-        while outcome.status == "asks":
-            step.answers = [await self._ask(ask) for ask in outcome.asks]
-            outcome = await work(step)
-        return outcome
-
-    async def _ask(self, ask: Ask) -> Answer:
-        """Ask a person whether the agent may do something.
-
-        Args:
-            ask: What the agent wants to do.
-
-        Returns:
-            The person's answer. Nobody answering is a no.
-        """
-        choice = await self.ask_person(
-            f"The agent wants to run: {ask.what}",
-            options=["approve", "decline"],
-            timeout=timedelta(seconds=APPROVAL_SECONDS),
-            on_timeout="decline",
-        )
-        return Answer(ask.id, approved=choice == "approve")
-
-    async def let_go(self, post: Post) -> None:
-        """Clean up after a post that was stopped. The harness may be gone, and then there is nothing to stop.
-
-        Args:
-            post: The post that is not wanted any more.
-        """
-        with contextlib.suppress(ActivityError):
-            await workflow.execute_activity(
-                activities.stop_agent, post, **limited_options(STOP_SECONDS, STOP_TRIES, summary="Stop the agent")
-            )
+LABEL_LENGTH = 80
+"""How many characters of a tool's input its step's label shows."""
 
 
 @workflow.defn
-class PostWorkflow(AsksPeople):
-    """From inside: one post. Each agentic turn is an activity."""
+class PostWorkflow(HumanTask):
+    """One post: the agentic loop, from the person's words to the model's answer."""
 
     def __init__(self) -> None:
-        """Start before the first turn."""
+        """Start before the first model call."""
         super().__init__()
         self._stage = "starting"
 
     @workflow.run
     async def run(self, post: Post) -> Reply:
-        """Answer the post. When the workflow is cancelled, the harness is told to let go of it first.
+        """Go round the loop until the model answers without asking for a tool.
 
         Args:
-            post: The post being answered.
+            post: The post, and the conversation so far.
 
         Returns:
-            The response, the number of turns and the tokens used.
-        """
-        try:
-            return await self._until_answered(post)
-        except (ActivityError, asyncio.CancelledError) as error:
-            if is_cancelled_exception(error):
-                await self.let_go(post)
-            raise
-
-    async def _until_answered(self, post: Post) -> Reply:
-        """Go round the loop with the harness until it has answered.
-
-        Args:
-            post: The post being answered.
-
-        Returns:
-            The response, the number of turns and the tokens used.
+            The answer, the number of model calls, the tokens, and the conversation with this post in it.
 
         Raises:
-            ApplicationError: The agent went round too often without an answer.
+            ApplicationError: The model went round too often without an answer.
         """
-        reply = Reply("", 0)
+        reply = Reply("", 0, context=post.context)
+        request = ModelRequest(post.chat, post.number, 1, post.model, post.context, post.text)
         for turn in range(1, MAX_TURNS + 1):
-            self._stage = f"turn {turn}"
-            outcome = await self.until_decided(Step(post, turn), self._turn)
-            reply.turns = turn
-            reply.text = outcome.response
-            reply.tokens_in += outcome.tokens_in
-            reply.tokens_out += outcome.tokens_out
-            if outcome.status == "done":
+            self._stage = f"turn {turn}: the model"
+            request.turn = turn
+            said: ModelReply = await workflow.execute_activity(
+                activities.call_model, request, **step_options(MODEL_SECONDS, f"Agentic turn {turn}")
+            )
+            reply.turns, reply.text, reply.context = turn, said.text, said.context
+            if said.call:
+                reply.tokens_in += said.call.tokens_in
+                reply.tokens_out += said.call.tokens_out
+            if not said.tools:
                 self._stage = "answered"
                 return reply
+            results = []
+            for call in said.tools:
+                results.append(await self._use(post, turn, call))
+            request = ModelRequest(post.chat, post.number, turn + 1, post.model, said.context, "", results)
         raise ApplicationError(f"stopped after {MAX_TURNS} turns without an answer", type="TooManyTurns")
 
-    async def _turn(self, step: Step) -> Outcome:
-        """Run one agentic turn as an activity.
+    async def _use(self, post: Post, turn: int, call: ToolCall) -> ToolUse:
+        """Run one tool the model asked for. One that changes something waits for a person first.
 
         Args:
-            step: The step to carry out.
+            post: The post.
+            turn: The model call that asked for it.
+            call: The call.
 
         Returns:
-            What the turn gave.
+            What came back, or that the person declined.
         """
-        summary = f"Agentic turn {step.turn}" + (", continued" if step.answers else "")
-        return await workflow.execute_activity(
-            activities.agentic_turn, step, **step_options(TURN_SECONDS, summary=summary)
+        name, shown = plain(call.name, call.arguments)
+        label = f"{name}: {shown}"[:LABEL_LENGTH]
+        self._stage = f"turn {turn}: {label}"
+        work = ToolRequest(post.chat, call)
+        if not toolbox.privileged(call):
+            used: ToolUse = await workflow.execute_activity(
+                activities.run_tool, work, **step_options(TOOL_SECONDS, f"Tool: {label}")
+            )
+            return used
+        began = workflow.now().timestamp()
+        choice = await self.ask_person(
+            toolbox.question(call),
+            options=["approve", "decline"],
+            timeout=timedelta(seconds=APPROVAL_SECONDS),
+            on_timeout="decline",
         )
+        if choice == "approve":
+            options = step_options(TOOL_SECONDS, f"Tool: {label}")
+            options["task_queue"] = privileged_queue(options.get("task_queue") or workflow.info().task_queue)
+            privileged = activities.BY_COMMAND[toolbox.shop_words(call)[0]]
+            used = await workflow.execute_activity(privileged, work, **options)
+        else:
+            used = ToolUse(name, shown, DECLINED, ok=False, id=call.id)
+        used.began, used.seconds = began, workflow.now().timestamp() - began
+        return used
 
     @workflow.query
     def stage(self) -> str:
@@ -173,8 +144,8 @@ class PostWorkflow(AsksPeople):
 
 
 @workflow.defn
-class ConversationWorkflow(AsksPeople):
-    """From outside: the whole conversation. Each post is an activity, from the question to the response."""
+class ConversationWorkflow:
+    """The whole conversation. Each post is a child workflow, and the conversation remembers what was said."""
 
     @workflow.init
     def __init__(self, conversation: Conversation) -> None:
@@ -183,7 +154,6 @@ class ConversationWorkflow(AsksPeople):
         Args:
             conversation: The posts so far. Empty for a new conversation.
         """
-        super().__init__()
         self._conversation = conversation
         self._waiting: Post | None = None
         self._answering: asyncio.Task[None] | None = None
@@ -220,37 +190,32 @@ class ConversationWorkflow(AsksPeople):
                 workflow.continue_as_new(self._conversation)
 
     async def _answer(self, post: Post) -> None:
-        """Answer one post. When it fails or is stopped, that is written in the conversation, which goes on.
+        """Answer one post with its own workflow. When it fails or is stopped, that is written in the conversation.
 
         Args:
             post: The post being answered.
         """
         self._stage, self._stopped = f"answering post {post.number}", False
+        # A child has a memo of its own: tell it too where this run's steps are asked for (``blocks.policy``).
+        elsewhere = workflow.memo_value(STEPS_QUEUE, default=None, type_hint=str)
         try:
-            outcome = await self.until_decided(Step(post), self._step)
-            self._log("assistant", outcome.response, post)
-        except (ActivityError, asyncio.CancelledError) as error:
+            reply = await workflow.execute_child_workflow(
+                PostWorkflow.run,
+                post,
+                id=post.id,
+                memo={STEPS_QUEUE: elsewhere} if elsewhere else None,
+                static_summary=f"Post {post.number}",
+            )
+        except (ChildWorkflowError, asyncio.CancelledError) as error:
             if not is_cancelled_exception(error):  # this post failed; the conversation goes on
-                self._log("error", str(error.__cause__ or error), post)
+                self._log("error", _reason(error), post)
                 return
-            await self.let_go(post)
             if not self._stopped:  # not this post, but the whole conversation was cancelled
                 raise
             self._log(STOPPED, STOPPED_TEXT, post)
-
-    async def _step(self, step: Step) -> Outcome:
-        """Run one post as an activity.
-
-        Args:
-            step: The step to carry out.
-
-        Returns:
-            The agent's answer, or the question it has for a person.
-        """
-        summary = f"Post {step.post.number}" + (", continued" if step.answers else "")
-        return await workflow.execute_activity(
-            activities.answer_post, step, **step_options(POST_SECONDS, summary=summary)
-        )
+            return
+        self._conversation.context = reply.context
+        self._log("assistant", reply.text, post)
 
     def _log(self, kind: str, text: str, post: Post) -> None:
         """Add a line to the conversation.
@@ -260,35 +225,32 @@ class ConversationWorkflow(AsksPeople):
             text: What was said.
             post: The post it belongs to.
         """
-        self._conversation.log.append(Entry(kind, text, post.number, post.model, post.harness))
+        self._conversation.log.append(Entry(kind, text, post.number, post.model))
 
     @workflow.update
-    def post(self, text: str, model: str = "", harness: str = "") -> int:
-        """Accept a person's post. The response follows in ``state``.
+    def post(self, text: str, model: str = "") -> int:
+        """Accept a person's post. The answer follows in ``state``.
 
         Args:
             text: What the person wrote.
-            model: The model that should answer. Empty for the harness's default.
-            harness: The harness that should answer. Empty for the one that comes with the project.
+            model: The model that should answer. Empty for the default.
 
         Returns:
             The post's number.
         """
         so_far = self._conversation
         so_far.posts += 1
-        missed = handed_over(so_far.log, harness)
-        self._waiting = Post(so_far.chat, so_far.posts, text.strip(), OUTSIDE, model, harness, missed)
+        self._waiting = Post(so_far.chat, so_far.posts, text.strip(), model, so_far.context)
         self._log("user", self._waiting.text, self._waiting)
         return self._waiting.number
 
     @post.validator
-    def _validate_post(self, text: str, model: str = "", harness: str = "") -> None:
+    def _validate_post(self, text: str, model: str = "") -> None:
         """Refuse an empty post, or one that comes while another is being answered.
 
         Args:
             text: What the person wrote.
             model: The model that should answer.
-            harness: The harness that should answer.
 
         Raises:
             ValueError: The post was refused.
@@ -300,7 +262,7 @@ class ConversationWorkflow(AsksPeople):
 
     @workflow.update
     def stop(self) -> int:
-        """Stop answering the newest post. The conversation goes on with the next one.
+        """Stop answering the newest post: its workflow is cancelled. The conversation goes on with the next one.
 
         Returns:
             The post's number.
@@ -333,3 +295,10 @@ class ConversationWorkflow(AsksPeople):
             "busy": self._waiting is not None,
             "log": [vars(entry) for entry in self._conversation.log],
         }
+
+
+def _reason(error: BaseException) -> str:
+    """Find the words of the failure that ended a post: the innermost cause that says something."""
+    while isinstance(error.__cause__, BaseException) and str(error.__cause__):
+        error = error.__cause__
+    return str(error)

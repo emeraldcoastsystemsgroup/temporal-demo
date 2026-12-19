@@ -20,7 +20,7 @@ else
 fi
 .venv/bin/pytest "$@"
 if command -v npx >/dev/null; then
-  npx --yes prettier@3.6.2 --check 'demo/static/**/*.{js,css}' 'python/agent/cline/*.mjs' 'python/agent/opencode/plugins/*.ts' 'typescript/training/src/*.ts'
+  npx --yes prettier@3.6.2 --check 'demo/static/**/*.{js,css}' 'typescript/training/src/*.ts'
 else
   echo 'JavaScript formatting check needs Node.js and npx.' >&2
   exit 1

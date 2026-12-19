@@ -78,6 +78,7 @@ With a local model (Qwen3.6 35B, served by vLLM) for the chat:
 | The same, with a keyring for the encryption in both languages, histories read through the codec, and a token for the codec server | 1,773 | 5 | 0 |
 | The same, with n8n handing the trial request to a workflow of its own through Temporal's HTTP API, and nothing loaded into n8n. A first run failed on two crash files of Java workers that a build had changed under them; the build now moves new files into place | 1,761 | 5 | 0 |
 | The same, with the release script's functions as activities and its order as a workflow, in place of the wrapper that ran the script from its first line. Two cases of the agent's crash test in Java pairings failed (the crashed harness's answer came back empty); run again alone, all four pairings passed. That test goes with the outside agents in the next change | 1,746 | 5 | 2 |
+| The same, with the agent's loop run by the workflow in both languages, in place of the outside agents. Fewer tests: those of the outside agents went with them. A first run hung after the agent's tests: one of them left the shared test server unable to skip time, and now has a server of its own | 1,540 | 5 | 0 |
 
 On the clean machine the skipped tests are those of the Codex, Cline and Antigravity harnesses: separate programs that
 setup does not install. The five skipped on 18 December are the tests of the trainer of a language model, which the
@@ -91,7 +92,7 @@ What the tests cover, beyond each page's and each step's own:
 - **Cancel at every point of an order.** `tests/test_cancel.py` cancels it while each step is running, for steps that
   hear of the cancel and for steps that finish first. What was charged is refunded, what was reserved is released, and
   a parcel that has gone is not taken back.
-- **The sandbox.** The agent's harnesses run in it for real, with a scripted model server in place of the model.
+- **The sandbox.** The agent's tools run in it for real, with a scripted model server in place of the model.
 - **The documents.** Every link, section and file name in them has to exist.
 
 One case has no automatic test: a cancel while a step waits for its next attempt. The SDK's time-skipping test server

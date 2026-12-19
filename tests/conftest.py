@@ -2,8 +2,8 @@
 
 The tests never touch the cluster in ``cluster/``: they run against the SDK's own test server, which starts
 in about a second and can skip time, so a two-minute approval timeout passes instantly. The pretend outside
-systems' files are redirected to a temporary folder for every test. The agent's tests run the real harness in its
-sandbox, with a scripted model server.
+systems' files are redirected to a temporary folder for every test. The agent's tests run its real workflows, activities
+and sandbox, with two scripted model servers.
 
 Author: Roger Murphy <roger.murphy@emeraldcoastsystemsgroup.com>
 Version: 1.0.0
@@ -25,10 +25,10 @@ from temporalio.testing import WorkflowEnvironment
 from temporalio.worker import Worker
 
 from agent import activities as agent_activities
-from agent import client as agent_client
 from agent import rerun
 from agent import shared as agent_shared
 from agent.compare import CompareWorkflow
+from agent.tune import CheckModelsWorkflow
 from agent.workflows import ConversationWorkflow, PostWorkflow
 from batch import activities as batch_activities
 from batch import shared as batch_shared
@@ -44,9 +44,7 @@ from purchase.workflows import PurchaseWorkflow
 from tour import activities, shared
 from tour.workflows import OrderWorkflow
 
-from .chats import Chat
-from .harness_process import HarnessProcess
-from .model_server import ModelServer
+from .chats import Chat, Models
 from .ticket_server import TicketServer
 
 
@@ -84,6 +82,7 @@ def state_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]
         monkeypatch.setattr(module, "CARRIER_DOWN", tmp_path / "carrier-down", raising=False)
     monkeypatch.setattr(shared, "ORDER_COUNTER", tmp_path / "next-order")
     monkeypatch.setattr(agent_shared, "STATE_DIR", tmp_path / "agent")
+    monkeypatch.setattr(agent_shared, "WORKSPACES", tmp_path / "agent" / "work")
     monkeypatch.setattr(purchase_shared, "SUPPLIER", tmp_path / "supplier.json")
     monkeypatch.setattr(processes, "CALL_SECONDS", 0.0)
     monkeypatch.setattr(batch_shared, "MAILBOX", tmp_path / "mailbox.json")
@@ -163,71 +162,75 @@ async def batch_worker(env: WorkflowEnvironment) -> AsyncIterator[str]:
 
 
 @pytest.fixture(scope="session")
-async def harness_process(
-    env: WorkflowEnvironment, tmp_path_factory: pytest.TempPathFactory
-) -> AsyncIterator[HarnessProcess]:
-    """The real agent harness in its sandbox, talking to scripted models. One for the whole test session."""
-    servers = ModelServer("scripted"), ModelServer("other")
-    process = HarnessProcess(tmp_path_factory.mktemp("agent"), *servers, env.client.service_client.config.target_host)
-    process.start()
-    yield process
-    process.crash()
-    for server in servers:
-        server.close()
+def model_servers(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Models]:
+    """The two scripted models, for the whole test session."""
+    servers = Models(tmp_path_factory.mktemp("models"))
+    yield servers
+    servers.close()
 
 
 @pytest.fixture
-async def harness(harness_process: HarnessProcess, monkeypatch: pytest.MonkeyPatch) -> HarnessProcess:
-    """The harness, ready for one test, with an empty script."""
-    monkeypatch.setattr(agent_client, "HARNESS_SOCKET", harness_process.socket)
-    monkeypatch.setattr(agent_client, "RUNNER_SOCKET", harness_process.runner)
-    monkeypatch.setattr(agent_shared, "WORKSPACES", harness_process.work)
-    monkeypatch.setenv("ENV_FILE", str(harness_process.settings))
-    async with agent_client.OpenCode() as harness:
-        assert await harness.ready(), harness_process.log.read_text()
-    harness_process.model.begin()
-    harness_process.other.begin()
-    return harness_process
+def models_on(model_servers: Models, monkeypatch: pytest.MonkeyPatch) -> Models:
+    """The two scripted models, switched on for one test, each with an empty script."""
+    monkeypatch.setenv("ENV_FILE", str(model_servers.settings))
+    model_servers.model.begin()
+    model_servers.other.begin()
+    return model_servers
 
 
-def agent_worker_on(client: Client) -> Worker:
-    """Make an agent worker on a private task queue.
+def agent_worker_on(client: Client, queue: str = "") -> Worker:
+    """Make an agent worker: the workflows, the model calls, the ordinary tools and the comparisons.
 
     Args:
         client: The connection to the Temporal Service it works for.
+        queue: Its task queue. Empty for a private one.
 
     Returns:
         The worker, not started yet. It knows its queue's name.
     """
     return Worker(
         client,
-        task_queue=f"agent-test-{uuid.uuid4().hex[:8]}",
-        workflows=[ConversationWorkflow, PostWorkflow, CompareWorkflow],
+        task_queue=queue or f"agent-test-{uuid.uuid4().hex[:8]}",
+        workflows=[ConversationWorkflow, PostWorkflow, CompareWorkflow, CheckModelsWorkflow],
         activities=[*agent_activities.ALL, *rerun.ALL],
     )
 
 
+def privileged_worker_on(client: Client, queue: str) -> Worker:
+    """Make the worker of the privileged tools that goes with an agent worker, and nothing else.
+
+    Args:
+        client: The connection to the Temporal Service it works for.
+        queue: The agent worker's task queue.
+
+    Returns:
+        The worker, not started yet.
+    """
+    return Worker(client, task_queue=agent_shared.privileged_queue(queue), activities=agent_activities.PRIVILEGED)
+
+
 @pytest.fixture
-async def agent_worker(env: WorkflowEnvironment, harness: HarnessProcess) -> AsyncIterator[str]:
-    """Run an agent worker for one test; yields its queue's name."""
-    async with agent_worker_on(env.client) as worker:
+async def agent_worker(env: WorkflowEnvironment, models_on: Models) -> AsyncIterator[str]:
+    """Run an agent worker and its privileged worker for one test; yields the agent's queue's name."""
+    async with agent_worker_on(env.client) as worker, privileged_worker_on(env.client, worker.task_queue):
         yield worker.task_queue
 
 
 @pytest.fixture
-async def start(env: WorkflowEnvironment, agent_worker: str) -> AsyncIterator[Callable[[str], Chat]]:
+async def start(env: WorkflowEnvironment, agent_worker: str) -> AsyncIterator[Callable[[], Chat]]:
     """Makes conversations, and ends them after the test: their timers would hold up the next test that skips time."""
     chats: list[Chat] = []
 
-    def make(view: str) -> Chat:
-        """Make a conversation in one of the two views."""
-        chats.append(Chat(env, agent_worker, view))
+    def make() -> Chat:
+        """Make a conversation."""
+        chats.append(Chat(env, agent_worker))
         return chats[-1]
 
     yield make
     for chat in chats:
-        with contextlib.suppress(RPCError):  # it has ended by itself
-            await chat.workflow.terminate()
+        for handle in (chat.workflow, *([chat.post_workflow] if chat.posts else [])):
+            with contextlib.suppress(RPCError):  # it has ended by itself
+                await handle.terminate()
 
 
 @pytest.fixture

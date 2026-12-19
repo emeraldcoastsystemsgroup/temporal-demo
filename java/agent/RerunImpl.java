@@ -12,9 +12,9 @@ package agent;
 import agent.Analysis.Try;
 import agent.History.PostRecord;
 import agent.History.Said;
-import agent.History.ToolCall;
 import agent.History.Turn;
 import agent.Models.Model;
+import agent.Shared.ToolCall;
 import blocks.Work;
 import io.grpc.StatusRuntimeException;
 import io.temporal.activity.Activity;
@@ -30,9 +30,6 @@ import java.util.Map;
 
 /** The steps that give a recorded input to a model again. */
 public final class RerunImpl implements Rerun {
-  /** How long a server may take to accept a connection for a try, in seconds. */
-  public static final int CONNECT_SECONDS = 5;
-
   /** Make the steps, for a worker to register. */
   public RerunImpl() {}
 
@@ -272,9 +269,6 @@ public final class RerunImpl implements Rerun {
     Turn turn = found.get(request.ref.turn - 1);
     Model model = Models.find(request.model);
     Try result = new Try(model.id);
-    Stream.Answer answer = new Stream.Answer();
-    double[] first = new double[1];
-    RuntimeException[] unreadable = new RuntimeException[1];
     long began = System.nanoTime();
     Runnable waiting =
         () -> {
@@ -284,25 +278,10 @@ public final class RerunImpl implements Rerun {
           }
         };
     Work.heartbeat(null);
+    Models.Streamed streamed;
     try {
-      // The request goes out the way the harness sends it, and the answer is read as it is written.
-      Http.stream(
-              model.url + "/chat/completions",
-              model.headers(),
-              Models.json(model.prepared(turn.request)),
-              CONNECT_SECONDS,
-              line -> {
-                try {
-                  if (answer.take(line) && first[0] == 0) {
-                    first[0] = since(began);
-                  }
-                } catch (RuntimeException wrong) {
-                  unreadable[0] = wrong;
-                  throw wrong;
-                }
-              },
-              waiting)
-          .orRaise();
+      // The request goes out as a model call sends it, and the answer is read as it is written.
+      streamed = Models.stream(model, model.prepared(turn.request), began, waiting);
     } catch (TooSlow slow) {
       result.error = "It had not finished after " + LONGEST_ANSWER + " s.";
       result.why = result.error;
@@ -318,11 +297,10 @@ public final class RerunImpl implements Rerun {
       result.why = result.error;
       result.same = "no";
       return result;
-    } catch (Http.TransportError error) {
-      throw unreadable[0] != null ? unreadable[0] : error;
     }
+    Stream.Answer answer = streamed.answer;
     result.seconds = since(began);
-    result.first = first[0];
+    result.first = streamed.first;
     result.tokensIn = answer.tokensIn;
     result.tokensOut = answer.tokensOut;
     List<ToolCall> tools = new ArrayList<>();

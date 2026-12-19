@@ -11,8 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from agent import harnesses, models
-from agent.shared import OPENCODE_ID
+from agent import models
 from blocks.settings import listed, setting
 from tools import make_env
 
@@ -162,21 +161,6 @@ def test_a_rewrite_keeps_what_the_form_saved() -> None:
     kept = {"BEDROCK_AWS_REGION": "us-east-2", "AGENT_MODEL": "bot-fast"}
     lines = make_env.write({}, kept).splitlines()
     assert lines[-1] == "BEDROCK_AWS_REGION=us-east-2" and lines.count("AGENT_MODEL=bot-fast") == 1
-
-
-# ------------------------------------------------------------------------------------------------ the harnesses
-
-
-def test_a_harness_is_found_by_its_setting(settings: Path, tmp_path: Path) -> None:
-    program = tmp_path / "my-codex"
-    program.touch()
-    write(settings, f"CODEX_PATH={program}\nAGENT_HARNESS=codex")
-    assert harnesses.find("").id == "codex" and harnesses.find("").program == program
-    write(settings, "CODEX_PATH=/nowhere/codex")
-    assert harnesses.find("codex").program is None
-    assert harnesses.find("").id == OPENCODE_ID
-    with pytest.raises(LookupError):
-        harnesses.find("nothing")
 
 
 def test_a_model_served_under_another_name_is_called_by_where_it_came_from():

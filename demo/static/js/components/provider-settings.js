@@ -2,7 +2,8 @@
  * <provider-settings>: set up where models come from. Choose the API provider, fill in what it needs, choose a model,
  * and try it with one small call. When it answers it is in every list of models.
  *
- * The providers, their fields and their models come from Cline's open-source library; this file knows none by name.
+ * The providers, their fields and their models come from the server (`python/agent/providers.toml`); this file knows
+ * none by name.
  *
  * Call `open()` to show it. Fires "changed" when a model was added or removed, with { model }: the id of the new one.
  *
@@ -65,7 +66,7 @@ class ProviderSettings extends HTMLElement {
   /** Show the window. */
   async open() {
     this.window.showModal();
-    const { providers, library } = await api("/api/providers");
+    const { providers } = await api("/api/providers");
     const group = ({ in_use: used, local, popular }) =>
       used ? "Set up" : local ? "This computer" : popular ? "Most used" : "All others";
     const order = ["Set up", "This computer", "Most used", "All others"];
@@ -80,9 +81,7 @@ class ProviderSettings extends HTMLElement {
         (left, right) => order.indexOf(left.group) - order.indexOf(right.group) || left.name.localeCompare(right.name),
       );
     if (this.provider.value) return;
-    const says = library
-      ? `${providers.length} providers. Type a part of a name. Keys are kept in .env on this computer.`
-      : `${providers.length} providers. Install Cline (npm install -g cline) for some two hundred more.`;
+    const says = `${providers.length} providers. Type a part of a name. Keys are kept in .env on this computer.`;
     render(this.form, el("p", "muted small", says));
   }
 

@@ -1,6 +1,8 @@
-"""The order system the agent works with: the ``shop`` command's five subcommands, as calls on the other workflows.
+"""The order system the agent works with: the ``shop`` tool's five commands, as calls on the other workflows.
 
-The agent types ``shop order laptop 2400`` in its sandbox; ``gateway.py`` hands the words to ``Shop.run`` here.
+The model calls the tool with ``order laptop 2400``; an activity hands the words to ``Shop.run`` here. The three that
+only look something up run on the agent's own task queue, the two that change something only on the privileged one
+(``activities.py``).
 
 Author: Roger Murphy <roger.murphy@emeraldcoastsystemsgroup.com>
 Version: 1.0.0
@@ -10,7 +12,7 @@ from __future__ import annotations
 
 import asyncio
 import json
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from typing import Any
 
 from temporalio.client import Client, WorkflowUpdateFailedError
@@ -53,18 +55,22 @@ class Shop:
             ("decide", 2): self.decide,
         }
 
-    async def run(self, words: list[str]) -> str:
+    async def run(self, words: list[str], allowed: Sequence[str] | None = None) -> str:
         """Run one command line, already split into words, and return what it prints.
 
         Args:
             words: The command and its arguments.
+            allowed: The commands this caller may run. None for all of them.
 
         Returns:
             What the command prints.
+
+        Raises:
+            ShopError: The command is not one this caller may run, or it was given the wrong arguments.
         """
         name, *arguments = words or ["help"]
         command = self._commands.get((name, len(arguments)))
-        if command is None:
+        if command is None or (allowed is not None and name not in allowed):
             raise ShopError(f"usage: shop {USAGE}")
         return json.dumps(await command(*arguments))
 

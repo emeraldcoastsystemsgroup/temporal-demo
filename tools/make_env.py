@@ -20,9 +20,7 @@ from pathlib import Path
 import httpx
 from dotenv import dotenv_values
 
-from agent.harnesses import HARNESSES
 from agent.models import CALLED, Provider, providers
-from agent.shared import OPENCODE_ID
 from blocks.settings import ROOT, env_file
 from connect.products import products
 
@@ -34,8 +32,8 @@ HEAD = """# The application's settings. Copy this file to .env, or let this fill
 #
 #     python -m tools.make_env --from path/to/another/.env
 #
-# .env is never committed. A variable of the environment wins over it, for one run. Changes count at once, except that
-# a running harness has to be restarted to see another list of models.
+# .env is never committed. A variable of the environment wins over it, for one run. Changes count at once: every call of
+# a model reads the list again.
 #
 # Author: Roger Murphy <roger.murphy@emeraldcoastsystemsgroup.com>
 # Version: 1.0.0
@@ -145,7 +143,7 @@ def _called(served: str, origin: str) -> str:
 
 def _asked() -> list[Provider]:
     """List the providers this file asks and describes: those of ``python/agent/providers.toml``."""
-    return [provider for provider in providers() if not provider.through_library]
+    return providers()
 
 
 def _reason(status: int) -> str:
@@ -166,19 +164,10 @@ def write(found: dict[str, Found], kept: dict[str, str]) -> str:
     """
     lines = [
         HEAD.rstrip("\n"),
-        f"# The harness: {', '.join(harness.id for harness in HARNESSES)}",
-        _line("AGENT_HARNESS", kept.get("AGENT_HARNESS", OPENCODE_ID)),
         "# The model, by its id: a local model's own name, or provider/name. Empty: the first one below",
         _line("AGENT_MODEL", kept.get("AGENT_MODEL", "")),
         "# The models the monthly check compares. Empty: only those on this computer, which cost nothing",
         _line("AGENT_CHECK_MODELS", kept.get("AGENT_CHECK_MODELS", "")),
-        "",
-        "# " + "-" * 93 + " the harnesses",
-        "# Where each program is. Empty: it is looked up on the PATH",
-    ]
-    for harness in HARNESSES[1:]:
-        lines += [f"# {harness.label}: {harness.get}", _line(harness.setting, kept.get(harness.setting, ""))]
-    lines += [
         "",
         "# " + "-" * 96 + " the models",
         "# A provider is used when it has models and, where one is needed, a key. Models stand with commas between",

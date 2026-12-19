@@ -1,6 +1,6 @@
 """Another model on the same input: the swap in a conversation, the recorded times, the comparison and the statistics.
 
-The harness, the sandbox, the worker and the workflows are real. Only the two models are scripted.
+The workflows, the activities, the sandbox and the worker are real. Only the two models are scripted.
 
 Author: Roger Murphy <roger.murphy@emeraldcoastsystemsgroup.com>
 Version: 1.0.0
@@ -15,12 +15,12 @@ from datetime import timedelta
 from typing import Any
 
 import pytest
-from fastapi.testclient import TestClient
 from temporalio import activity
-from temporalio.testing import WorkflowEnvironment
+from temporalio.exceptions import ApplicationError
+from temporalio.testing import ActivityEnvironment, WorkflowEnvironment
 from temporalio.worker import Worker
 
-from agent import gateway, models, rerun, tune
+from agent import activities, models, rerun, sandbox, tune
 from agent.actions import ANSWER, UNEXPECTED, action_of, outcome_of
 from agent.analysis import (
     BEGINNING,
@@ -38,18 +38,14 @@ from agent.analysis import (
 from agent.compare import CompareWorkflow, Comparison, Report
 from agent.history import Activity, PostRecord, Wait, read_post, turns
 from agent.rerun import TurnFacts, TurnRef
-from agent.sessions import Sessions
-from agent.shared import INSIDE, OUTSIDE, ModelCall, Outcome, ToolUse
+from agent.shared import ModelCall, ModelReply, ModelRequest, ToolUse, post_id, workspace
 from agent.tune import CheckModelsWorkflow, CheckReport, CheckRequest
 from demo import performance
 
-from .chats import Chat
-from .harness_process import API_KEY, HarnessProcess, missing
-from .model_server import refuse, say, shell
+from .chats import Chat, Models
+from .model_server import refuse, say, shell, shop_call
 
-needs_harness = pytest.mark.skipif(bool(missing()), reason=missing() or "the harness is here")
-
-BOTH = pytest.mark.parametrize("view", [INSIDE, OUTSIDE])
+needs_sandbox = pytest.mark.skipif(bool(sandbox.problem()), reason=sandbox.problem() or "a sandbox can be made")
 
 
 def judged(pair: str, why: str) -> dict[str, Any]:
@@ -65,38 +61,13 @@ def judged(pair: str, why: str) -> dict[str, Any]:
     return say(json.dumps({"why": why, "pair": pair}))
 
 
-# ------------------------------------------------------------------------------------------------ swapping models
+# ------------------------------------------------------------------------------------------------ the models
 
 
-@needs_harness
-@BOTH
-async def test_another_model_goes_on_with_the_same_conversation(
-    view: str, harness: HarnessProcess, start: Callable[[str], Chat]
-) -> None:
-    chat = start(view)
-    harness.model.begin(say("Hello Sam."), say("Still Sam."))
-    harness.other.begin(say("You are Sam."))
-    await chat.ask("I am Sam", "scripted")
-    assert await chat.ask("Who am I?", "other") == "You are Sam."
-    (request,) = harness.other.requests
-    assert [message["role"] for message in request["messages"]] == ["system", "user", "assistant", "user"]
-    assert request["model"] == "other"
-    assert (await chat.steps())[0]["calls"][0]["model"] == "other"
-    assert await chat.ask("Sure?", "scripted") == "Still Sam."  # and back again
-
-
-@needs_harness
-async def test_each_model_gets_its_own_servers_key(harness: HarnessProcess, start: Callable[[str], Chat]) -> None:
-    chat = start(INSIDE)
-    await chat.ask("One", "scripted")
-    await chat.ask("Two", "other")
-    assert (harness.model.keys, harness.other.keys) == ([f"Bearer {API_KEY}"], [""])
-
-
-def test_a_model_that_is_not_in_the_list_is_refused() -> None:
-    with TestClient(gateway.build(None, Sessions())) as page:
-        assert page.post("/v1/chat/completions", json={"model": "unknown"}).status_code == 404
-        assert page.post("/v1/chat/completions", json={"model": "big"}).status_code == 502  # nobody is there
+async def test_a_model_that_is_not_in_the_list_is_refused_without_retries() -> None:
+    with pytest.raises(ApplicationError) as refused:
+        await ActivityEnvironment().run(activities.call_model, ModelRequest("a1", 1, 1, "unknown", asked="Hello"))
+    assert (refused.value.type, refused.value.non_retryable) == ("NoSuchModel", True)
 
 
 def test_a_chosen_default_stays_chosen() -> None:
@@ -112,15 +83,12 @@ def test_a_chosen_default_stays_chosen() -> None:
 # ------------------------------------------------------------------------------------------------ what is recorded
 
 
-@needs_harness
-@BOTH
-async def test_each_action_is_recorded_with_its_time(
-    view: str, harness: HarnessProcess, start: Callable[[str], Chat]
-) -> None:
-    chat = start(view)
-    harness.model.begin(shell("sleep 0.4; echo hello"), say("It said hello."))
+@needs_sandbox
+async def test_each_action_is_recorded_with_its_time(models_on: Models, start: Callable[[], Chat]) -> None:
+    chat = start()
+    models_on.model.begin(shell("sleep 0.4; echo hello"), say("It said hello."))
     await chat.ask("Say hello in the shell")
-    post = await read_post(chat.client, chat.workflow.id, 1)
+    post = await read_post(chat.client, post_id(chat.id, 1), 1)
     first, second = post.calls
     assert 0 < first.first <= first.seconds < 5
     assert (first.model, first.tokens_in, first.tokens_out) == ("scripted", 100, 7)
@@ -130,32 +98,25 @@ async def test_each_action_is_recorded_with_its_time(
     assert tool.began + tool.seconds <= second.began
 
 
-@needs_harness
-@BOTH
-async def test_the_last_context_holds_the_input_of_every_turn(
-    view: str, harness: HarnessProcess, start: Callable[[str], Chat]
-) -> None:
-    chat = start(view)
-    harness.model.begin(say("Hello."), shell("echo one"), shell("echo two", "echo three"), say("Done."))
+@needs_sandbox
+async def test_every_turn_has_its_exact_input(models_on: Models, start: Callable[[], Chat]) -> None:
+    chat = start()
+    models_on.model.begin(say("Hello."), shell("echo one"), shell("echo two", "echo three"), say("Done."))
     await chat.ask("Hello")
     await chat.ask("Count to three in the shell")
-    found = turns(await read_post(chat.client, chat.workflow.id, 2))
-    assert [turn.request for turn in found] == harness.model.requests[1:]
+    found = turns(await read_post(chat.client, post_id(chat.id, 2), 2))
+    assert [turn.request for turn in found] == models_on.model.requests[1:]
     assert [turn.said.action for turn in found] == ["run a program", "run a program and run a program", ANSWER]
     assert found[1].said.shown == "echo two; echo three"
 
 
-@needs_harness
-@BOTH
-async def test_a_persons_decision_is_recorded_once(
-    view: str, harness: HarnessProcess, start: Callable[[str], Chat]
-) -> None:
-    chat = start(view)
-    harness.model.begin(shell("shop order dock 10"), say("It was declined."))
+async def test_a_persons_decision_is_recorded_once(models_on: Models, start: Callable[[], Chat]) -> None:
+    chat = start()
+    models_on.model.begin(shop_call("order dock 10"), say("It was declined."))
     await chat.post("Order a dock")
     await chat.decide("decline")
     await chat.answered()
-    post = await read_post(chat.client, chat.workflow.id, 1)
+    post = await read_post(chat.client, post_id(chat.id, 1), 1)
     assert len(post.waits) == 1 and len(post.calls) == 2
     (tool,) = post.tools
     assert (action_of(tool.name, tool.input), outcome_of(tool)) == ("place an order", "declined")
@@ -175,91 +136,83 @@ async def compare(chat: Chat, model: str = "other", repeats: int = 1) -> Report:
     Returns:
         The comparison's report.
     """
-    comparison = Comparison(model, chat.workflow.id, chat.posts, times=repeats)
+    comparison = Comparison(model, post_id(chat.id, chat.posts), chat.posts, times=repeats)
     name = f"compare-{uuid.uuid4().hex[:8]}"
     return await chat.client.execute_workflow(CompareWorkflow.run, comparison, id=name, task_queue=chat.queue)
 
 
-@needs_harness
-@BOTH
-async def test_a_model_gets_exactly_the_recorded_inputs(
-    view: str, harness: HarnessProcess, start: Callable[[str], Chat]
-) -> None:
-    chat = start(view)
-    harness.model.begin(shell("touch made; echo hello"), say("Done."))
+@needs_sandbox
+async def test_a_model_gets_exactly_the_recorded_inputs(models_on: Models, start: Callable[[], Chat]) -> None:
+    chat = start()
+    models_on.model.begin(shell("touch made; echo hello"), say("Done."))
     await chat.ask("Make a file in the shell")
-    recorded = harness.model.requests
-    (harness.work / f"{view}-{chat.id}" / "made").unlink()
-    harness.model.begin(shell("touch made; echo hello"), say("Done."), judged("agree", "both say it is done"))
-    harness.other.begin(shell("touch made; echo hello"), say("It is done."))
+    recorded = models_on.model.requests
+    (workspace(chat.id) / "made").unlink()
+    models_on.model.begin(shell("touch made; echo hello"), say("Done."), judged("agree", "both say it is done"))
+    models_on.other.begin(shell("touch made; echo hello"), say("It is done."))
     report = await compare(chat)
-    assert [request | {"model": "scripted"} for request in harness.other.requests] == recorded
+    assert [request | {"model": "scripted"} for request in models_on.other.requests] == recorded
     assert [[one.same for one in entry.tries] for entry in report.turns] == [["yes", "yes"], ["yes", "yes"]]
     assert report.turns[1].tries[1].why == "both say it is done"
-    assert not (harness.work / f"{view}-{chat.id}" / "made").exists()  # a try never runs a tool
+    assert not (workspace(chat.id) / "made").exists()  # a try never runs a tool
     assert (report.done, report.total) == (4, 4)
 
 
-@needs_harness
 async def test_another_action_is_another_step_and_nobody_has_to_judge_it(
-    harness: HarnessProcess, start: Callable[[str], Chat]
+    models_on: Models, start: Callable[[], Chat]
 ) -> None:
-    chat = start(INSIDE)
-    harness.model.begin(say("We have 14."))
+    chat = start()
+    models_on.model.begin(say("We have 14."))
     await chat.ask("Are there laptops?")
-    harness.model.begin(say("We have 14."), say("We have 14."))
-    harness.other.begin(shell("shop stock laptop"), refuse(400))
+    models_on.model.begin(say("We have 14."), say("We have 14."))
+    models_on.other.begin(shop_call("stock laptop"), refuse(400))
     report = await compare(chat, repeats=2)
     own, others = ([one for one in report.turns[0].tries if one.model == name] for name in ("scripted", "other"))
     assert [one.same for one in own] == ["yes", "yes"]
     assert [(one.action, one.same) for one in others] == [("check stock", "no"), ("", "no")]
     assert others[0].why == "Then: answer. Now: check stock."
     assert "HTTP 400" in others[1].error
-    assert len(harness.model.requests) == 2  # two tries and no question to the judge
+    assert len(models_on.model.requests) == 2  # two tries and no question to the judge
     assert report.summaries[1].failed == 1 and not report.replace
 
 
-@needs_harness
 async def test_a_model_against_itself_shows_how_often_it_repeats_its_step(
-    harness: HarnessProcess, start: Callable[[str], Chat]
+    models_on: Models, start: Callable[[], Chat]
 ) -> None:
-    chat = start(INSIDE)
-    harness.model.begin(say("We have 14."))
+    chat = start()
+    models_on.model.begin(say("We have 14."))
     await chat.ask("Are there laptops?")
-    harness.model.begin(say("We have 14."), shell("shop stock laptop"))
+    models_on.model.begin(say("We have 14."), shop_call("stock laptop"))
     report = await compare(chat, "scripted", repeats=2)
     assert [(one.same, one.tries) for one in report.summaries] == [(1, 2)] and not report.replace
     assert report.why.endswith("against itself: how often it takes the same step again.")
 
 
-@needs_harness
-async def test_the_judge_reads_both_answers_and_decides(harness: HarnessProcess, start: Callable[[str], Chat]) -> None:
-    chat = start(INSIDE)
-    harness.model.begin(say("We have 14."))
+async def test_the_judge_reads_both_answers_and_decides(models_on: Models, start: Callable[[], Chat]) -> None:
+    chat = start()
+    models_on.model.begin(say("We have 14."))
     await chat.ask("How many laptops are there?")
-    harness.model.begin(say("We have 14."), judged("contradict", "14 against 12"))
-    harness.other.begin(say("We have 12."))
+    models_on.model.begin(say("We have 14."), judged("contradict", "14 against 12"))
+    models_on.other.begin(say("We have 12."))
     report = await compare(chat)
     assert [(one.same, one.why) for one in report.turns[0].tries][1] == ("no", "14 against 12")
-    asked = harness.model.sent(1, "user")[0]
+    asked = models_on.model.sent(1, "user")[0]
     assert "How many laptops" in asked and "THEN:\nWe have 14." in asked and "NOW:\nWe have 12." in asked
 
 
-@needs_harness
-async def test_a_comparison_does_not_copy_the_contexts(harness: HarnessProcess, start: Callable[[str], Chat]) -> None:
-    chat = start(INSIDE)
-    harness.model.begin(say("Yes."))
+async def test_a_comparison_does_not_copy_the_contexts(models_on: Models, start: Callable[[], Chat]) -> None:
+    chat = start()
+    models_on.model.begin(say("Yes."))
     await chat.ask("Is this a long text? " + "word " * 5000)
-    harness.model.begin(say("Yes."))
-    harness.other.begin(say("Yes."))
+    models_on.model.begin(say("Yes."))
+    models_on.other.begin(say("Yes."))
     name = f"compare-{uuid.uuid4().hex[:8]}"
-    comparison = Comparison("other", chat.workflow.id, 1)
+    comparison = Comparison("other", post_id(chat.id, 1), 1)
     await chat.client.execute_workflow(CompareWorkflow.run, comparison, id=name, task_queue=chat.queue)
     history = await chat.client.get_workflow_handle(name).fetch_history()
     assert sum(event.ByteSize() for event in history.events) < 25_000
 
 
-@needs_harness
 async def test_a_comparison_of_a_removed_post_says_so_and_ends(env: WorkflowEnvironment, agent_worker: str) -> None:
     report = await env.client.execute_workflow(
         CompareWorkflow.run,
@@ -349,17 +302,24 @@ def test_the_check_runs_on_the_first_of_the_month() -> None:
 @pytest.mark.parametrize(
     ("tool", "given", "output", "ok", "expected"),
     [
-        ("shell", "shop stock laptop", '{"item": "laptop", "in_stock": 14}', True, ("check stock", "in stock")),
-        ("shell", "shop stock headset", '{"item": "headset", "in_stock": 0}', True, ("check stock", "sold out")),
-        ("shell", "shop stock moon", "shop: moon is not an item we sell", True, ("check stock", "not an item")),
-        ("shell", "shop stock laptop", "Segmentation fault", True, ("check stock", UNEXPECTED)),
-        ("shell", "shop order dock 10", '{"id": "order-1", "item": "dock"}', True, ("place an order", "placed")),
-        ("shell", "shop recent", '[{"id": "order-1"}]', True, ("list processes", "listed")),
+        ("shop", "stock laptop", '{"item": "laptop", "in_stock": 14}', True, ("check stock", "in stock")),
+        ("shop", "stock headset", '{"item": "headset", "in_stock": 0}', True, ("check stock", "sold out")),
+        ("shop", "stock moon", "moon is not an item we sell", False, ("check stock", "not an item")),
+        ("shop", "stock laptop", "Segmentation fault", True, ("check stock", UNEXPECTED)),
+        ("shop", "order dock 10", '{"id": "order-1", "item": "dock"}', True, ("place an order", "placed")),
+        (
+            "shop",
+            "order dock 10",
+            "The person declined this. Do not try it again.",
+            False,
+            ("place an order", "declined"),
+        ),
+        ("shop", "recent", '[{"id": "order-1"}]', True, ("list processes", "listed")),
         ("shell", "python3 primes.py", "2 3 5", True, ("run a program", "worked")),
         ("shell", "python3 primes.py", "", False, ("run a program", "failed")),
-        ("write", "primes.py", "", True, ("write a file", "written")),
-        ("webfetch", "{}", "", True, ("webfetch", "worked")),
-        ("shop", "stock", 'No tool named "shop" is currently available.', False, ("shop", "no such tool")),
+        ("write", "primes.py", "wrote 9 bytes to primes.py", True, ("write a file", "written")),
+        ("list", ".", "no files", True, ("look in files", "found")),
+        ("draw", "{}", "No tool named draw. The tools are shell, shop.", False, ("draw", "no such tool")),
     ],
 )
 def test_every_action_has_a_name_and_an_outcome(
@@ -409,10 +369,15 @@ def post_of(*tools: ToolUse) -> PostRecord:
     Returns:
         The record. Each call of the model took a second.
     """
-    calls = [ModelCall("scripted", float(place * 2), 0.2, 1.0, 100, 10) for place in range(len(tools) + 1)]
-    outcome = Outcome("done", "", "Done.", list(tools), calls=calls)
+    steps = []
+    for place in range(len(tools) + 1):
+        call = ModelCall("scripted", float(place * 2), 0.2, 1.0, 100, 10)
+        asked = ModelRequest("1", 1, place + 1, results=[tools[place - 1]] if place else [])
+        said = ModelReply("Done." if place == len(tools) else "", call=call)
+        label = f"Agentic turn {place + 1}"
+        steps.append(Activity(label, "call_model", call.began, call.began, call.began + 1.0, asked=asked, reply=said))
     end = float(len(tools) * 2 + 1)
-    return PostRecord("post-1-1", 1, "Do it", 0.0, end, [Activity("Post 1", "answer_post", 0.0, 0.0, end, 1, outcome)])
+    return PostRecord("post-1-1", 1, "Do it", 0.0, end, steps)
 
 
 def stock(count: int, began: float = 1.0) -> ToolUse:
@@ -425,7 +390,7 @@ def stock(count: int, began: float = 1.0) -> ToolUse:
     Returns:
         The tool's record.
     """
-    return ToolUse("shell", "shop stock dock", f'{{"in_stock": {count}}}', True, began, 1.0)
+    return ToolUse("shop", "stock dock", f'{{"in_stock": {count}}}', True, began, 1.0)
 
 
 def order(began: float = 3.0) -> ToolUse:
@@ -437,7 +402,7 @@ def order(began: float = 3.0) -> ToolUse:
     Returns:
         The tool's record.
     """
-    return ToolUse("shell", "shop order dock 10", '{"id": "order-1"}', True, began, 1.0)
+    return ToolUse("shop", "order dock 10", '{"id": "order-1"}', True, began, 1.0)
 
 
 def test_choices_are_random_and_their_pattern_shows() -> None:
@@ -461,7 +426,7 @@ def test_the_findings_say_where_the_time_went() -> None:
     assert said[1].startswith("32% of the time (1.6 s) was the model writing 20 tokens")
     assert said[2].startswith("16% of the time (0.8 s) was a person deciding")
     assert any("2 tries failed" in line for line in said)
-    old = PostRecord("post-1-1", 1, "Do it", 0.0, 1.0, [Activity("Agentic turn 1", "agentic_turn", 0.0, 0.0, 1.0)])
+    old = PostRecord("post-1-1", 1, "Do it", 0.0, 1.0, [Activity("Agentic turn 1", "call_model", 0.0, 0.0, 1.0)])
     assert "before the times" in findings(old, [], 0)[0]
 
 

@@ -246,29 +246,26 @@ class ProcessView extends HTMLElement {
 }
 
 /** What the agent did, by the tool it used. */
-const DID = { shell: "ran", write: "wrote", edit: "edited", read: "read", glob: "looked for", grep: "searched for" };
-
 /**
  * Put a step's result in one line.
  *
- * What the agent returned is described in words; anything else is shown as it is.
+ * What the agent's steps returned is described in words: a model call's answer or the tools it asks for, and what a
+ * tool gave. Anything else is shown as it is.
  *
  * @param {*} data What the step returned.
  * @param {number} max The most characters to keep.
  * @returns {string} The line.
  */
 function gist(data, max) {
-  if (data && typeof data === "object" && "turns" in data && "text" in data) return brief(data.text, max);
-  if (!data?.tools || !("tokens_in" in data)) return brief(data, max);
-  const used = data.tools.map((tool) => `${DID[tool.name] || tool.name} ${tool.input}`).join("; ");
-  const did =
-    data.status === "asks"
-      ? `asks to run ${data.asks.map((ask) => ask.what).join("; ")}`
-      : [used, data.status === "done" && `answered: ${data.response}`].filter(Boolean).join(". ");
-  const cost = data.tokens_in
-    ? `${data.tokens_in.toLocaleString()} tokens in, ${data.tokens_out.toLocaleString()} out. `
-    : "";
-  return cost + brief(did, max);
+  if (!data || typeof data !== "object") return brief(data, max);
+  if ("turns" in data && "text" in data) return brief(data.text, max);
+  if (data.call && Array.isArray(data.tools)) {
+    const asked = data.tools.map((tool) => `${tool.name} ${tool.arguments}`).join("; ");
+    const cost = `${data.call.tokens_in.toLocaleString()} tokens in, ${data.call.tokens_out.toLocaleString()} out. `;
+    return cost + brief(asked ? `asks for ${asked}` : `answered: ${data.text}`, max);
+  }
+  if ("output" in data && "ok" in data) return brief(`${data.name} ${data.input}: ${data.output}`, max);
+  return brief(data, max);
 }
 
 /**

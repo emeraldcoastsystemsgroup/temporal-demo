@@ -1,8 +1,7 @@
-"""Set up a provider of models from the page, the way Cline does: choose it, fill in its fields, choose a model, try it.
+"""Set up a provider of models from the page: choose it, fill in its key and its address, choose a model, try it.
 
-Which fields a provider has comes from Cline's library, so a new provider there needs no code here. What a person fills
-in goes into ``.env``, where every part of this project reads it. A key goes in and never comes out again: the page
-only hears that there is one.
+The providers are the ones in ``providers.toml``. What a person fills in goes into ``.env``, where every part of this
+project reads it. A key goes in and never comes out again: the page only hears that there is one.
 
 Author: Roger Murphy <roger.murphy@emeraldcoastsystemsgroup.com>
 Version: 1.0.0
@@ -20,14 +19,14 @@ import httpx
 
 from blocks.settings import listed, save, setting
 
-from . import library, models
+from . import models
 from .models import CALLED, Model, Provider
 
 KEY_FIELD = {"path": "apiKey", "label": "API Key", "type": "password", "secret": True}
 ADDRESS_FIELD = {"path": "baseUrl", "label": "Base URL", "type": "url"}
 
 DIRECT_FIELDS = ("apiKey", "baseUrl")
-"""What a provider that is called directly needs. The library's other fields are for its own calls."""
+"""What a provider needs: its key and its address."""
 
 BUSY = (408, 429, 500, 502, 503, 504, 529)
 """Answers of a provider that knows the key and the model, and has no time now."""
@@ -59,7 +58,7 @@ def providers() -> list[dict[str, Any]]:
         {
             "id": provider.id,
             "name": provider.label,
-            "popular": bool(provider.known.get("popular")) or provider.local,
+            "popular": provider.local or bool(provider.suggests),
             "local": provider.local,
             "in_use": len(listed(provider.name_of("MODELS"))),
         }
@@ -80,17 +79,16 @@ async def provider(provider_id: str) -> dict[str, Any]:
         LookupError: There is no such provider.
     """
     found = find(provider_id)
-    known = found.known
     return {
         "id": found.id,
         "name": found.label,
-        "about": known.get("about", ""),
-        "docs": known.get("docs", ""),
+        "about": "",
+        "docs": "",
         "local": found.local,
-        "called": "Cline's library" if found.through_library else "this project's gateway, directly",
+        "called": "the agent's model calls, directly",
         "fields": [_filled(found, entry) for entry in _fields(found)],
         "models": await _models(found),
-        "suggested": known.get("default_model", ""),
+        "suggested": found.suggests[0].partition(CALLED)[0] if found.suggests else "",
         "in_use": [_in_use(found.model(entry)) for entry in listed(found.name_of("MODELS"))],
     }
 
@@ -181,16 +179,13 @@ def drop(model_id: str) -> None:
 
 
 def _fields(found: Provider) -> list[dict[str, Any]]:
-    """List the fields of a provider's settings. One on this computer may go without a key."""
-    fields: list[dict[str, Any]] = found.known.get("fields") or [KEY_FIELD, ADDRESS_FIELD]
-    if not found.through_library:
-        fields = [entry for entry in fields if entry["path"] in DIRECT_FIELDS]
-    return fields
+    """List the fields of a provider's settings: its key and its address."""
+    return [KEY_FIELD, ADDRESS_FIELD]
 
 
 def _setting(found: Provider, path: str) -> str:
     """Name the setting that holds a field."""
-    return library.field_setting(found.id, path)
+    return models.field_setting(found.id, path)
 
 
 def _filled(found: Provider, entry: dict[str, Any]) -> dict[str, Any]:
@@ -198,7 +193,7 @@ def _filled(found: Provider, entry: dict[str, Any]) -> dict[str, Any]:
     value = setting(_setting(found, entry["path"]))
     filled = {**entry, "value": "" if entry.get("secret") else value or entry.get("defaultValue", "")}
     if entry["path"] == "baseUrl":
-        filled["placeholder"] = found.known.get("address") if found.through_library else found.url
+        filled["placeholder"] = found.url
     return {**filled, "saved": bool(value), "setting": _setting(found, entry["path"])}
 
 
@@ -216,12 +211,12 @@ def _checked(entry: dict[str, Any], value: Any) -> str:
 
 
 async def _models(found: Provider) -> list[dict[str, Any]]:
-    """List a provider's models: what it says it has, with what the library knows about each, else the library's."""
-    known = {entry["id"]: entry for entry in found.known.get("models", [])}
+    """List a provider's models: what its server says it has, else the ones ``providers.toml`` suggests."""
     ready = not found.key or bool(setting(found.name_of("API_KEY")))
     served = await models.catalogue(found.model("any")) if ready else None
     names = [entry["id"].removeprefix("models/") for entry in served or []]
-    return [known.get(name, {"id": name, "name": name}) for name in names or known]
+    names = names or [entry.partition(CALLED)[0] for entry in found.suggests]
+    return [{"id": name, "name": name} for name in names]
 
 
 def _in_use(model: Model) -> dict[str, str]:

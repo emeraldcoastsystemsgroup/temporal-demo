@@ -17,16 +17,10 @@ from typing import Any
 
 from .shared import ToolUse
 
-TOOLS = {
-    "shell": "shell exec_command run_commands run_command",
-    "read": "read read_files read_file",
-    "grep": "grep search_codebase",
-    "write": "write write_file",
-    "edit": "edit edit_file editor",
-}
-"""What the harnesses call the same tool. An action has one name, whoever carries it out."""
+TOOLS = {"shell": "shell", "read": "read_file", "write": "write_file", "list": "list_files", "shop": "shop"}
+"""The short name of each tool, as the pages and the counts say it, and the name the model calls it by."""
 
-INPUTS = ("command", "cmd", "commands", "CommandLine", "path", "Path", "files")
+INPUTS = ("command", "path")
 """Where a tool's input has the part that says it all: the command, or the file's name."""
 
 UNEXPECTED = "unexpected"
@@ -42,10 +36,10 @@ WORKED, FAILED = r"\Aok\n", r"\Aerror\n"
 """How an action ended when only the tool's own word counts."""
 
 DECLINED = r"The person declined"
-"""How the harness reports that a person said no."""
+"""How the workflow tells the model that a person said no."""
 
 NO_SYSTEM = r"does not answer|reset by peer"
-"""How the order system's command reports that nobody is there."""
+"""How the order system reports that nobody is there."""
 
 
 @dataclass(frozen=True)
@@ -61,7 +55,7 @@ class Action:
 ACTIONS = [
     Action(
         "check stock",
-        r"shell: shop stock\b",
+        r"shop: stock\b",
         {
             "in stock": r'"in_stock": [1-9]',
             "sold out": r'"in_stock": 0\b',
@@ -71,12 +65,12 @@ ACTIONS = [
     ),
     Action(
         "place an order",
-        r"shell: shop order\b",
+        r"shop: order\b",
         {"placed": r'"id": "', "declined": DECLINED, "not an amount": r"is not an amount", "no answer": NO_SYSTEM},
     ),
     Action(
         "decide on a request",
-        r"shell: shop decide\b",
+        r"shop: decide\b",
         {
             "accepted": r'"answer": ',
             "declined": DECLINED,
@@ -87,28 +81,28 @@ ACTIONS = [
     ),
     Action(
         "look up a process",
-        r"shell: shop status\b",
+        r"shop: status\b",
         {"found": r'"status": ', "not found": r"there is no |is not an order", "no answer": NO_SYSTEM},
     ),
-    Action("list processes", r"shell: shop recent\b", {"listed": r"\n\[", "no answer": NO_SYSTEM}),
-    Action("write a file", r"(write|edit): ", {"written": WORKED, "failed": FAILED}),
-    Action("look in files", r"(read|glob|grep): ", {"found": WORKED, "failed": FAILED}),
+    Action("list processes", r"shop: recent\b", {"listed": r"\n\[", "no answer": NO_SYSTEM}),
+    Action("write a file", r"write: ", {"written": WORKED, "failed": FAILED}),
+    Action("look in files", r"(read|list): ", {"found": WORKED, "failed": FAILED}),
     Action("run a program", r"shell: ", {"worked": WORKED, "failed": FAILED}),
 ]
 """Every action, the first one that fits counts. A tool that fits none is an action of its own, named as the tool."""
 
 
 def plain(name: str, arguments: Any) -> tuple[str, str]:
-    """Say what a tool call does, in the same words for every harness.
+    """Say what a tool call does, in a few words.
 
     Args:
         name: The tool's name.
-        arguments: Its input, as the harness has it: an object, or JSON as text.
+        arguments: Its input: an object, or JSON as text.
 
     Returns:
         The tool's common name, and the command, the file's name or, for any other tool, the whole input.
     """
-    common = next((common for common, names in TOOLS.items() if name in names.split()), name)
+    common = next((common for common, called in TOOLS.items() if name == called), name)
     given = arguments
     if isinstance(arguments, str):
         try:
@@ -118,17 +112,7 @@ def plain(name: str, arguments: Any) -> tuple[str, str]:
     if not isinstance(given, dict):
         return common, str(given)
     main = next((given[key] for key in INPUTS if given.get(key)), None)
-    if isinstance(main, list):
-        main = "\n".join(_one(entry) for entry in main)
     return common, str(main or (arguments if isinstance(arguments, str) else json.dumps(given)))
-
-
-def _one(entry: Any) -> str:
-    """Write one entry of a tool that takes several: a command with its arguments, or a file."""
-    if not isinstance(entry, dict):
-        return str(entry)
-    words = [entry.get("command") or entry.get("path") or "", *(entry.get("args") or [])]
-    return " ".join(map(str, words))
 
 
 def action_of(name: str, given: str) -> str:

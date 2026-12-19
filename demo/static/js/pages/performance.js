@@ -1,7 +1,7 @@
 /**
  * The performance page: one answer on a time axis, its inputs on another model, and what the model chooses overall.
  *
- * The address says which conversation it shows: `/performance?view=inside&id=1216101500&number=2`. Without one it is
+ * The address says which conversation it shows: `/performance?id=1216101500&number=2`. Without one it is
  * the conversation that was open on the Agent chat page, or the newest.
  *
  * @author Roger Murphy <roger.murphy@emeraldcoastsystemsgroup.com>
@@ -35,12 +35,11 @@ let counted = ""; // the answer that the counts include
 /**
  * Show one post of a conversation.
  *
- * @param {string} view `inside` or `outside`.
  * @param {string} chat The conversation's id.
  * @param {number} post The post's number. Zero for the newest.
  */
-async function open(view, chat, post = 0) {
-  shown = { view, chat, number: post };
+async function open(chat, post = 0) {
+  shown = { chat, number: post };
   chats.selected = shown;
   await refresh();
 }
@@ -49,14 +48,14 @@ async function open(view, chat, post = 0) {
 async function refresh() {
   if (!shown) return;
   const wanted = shown;
-  const data = await api(`/api/performance/${wanted.view}/${wanted.chat}/${wanted.number}`);
+  const data = await api(`/api/performance/${wanted.chat}/${wanted.number}`);
   if (wanted !== shown) return; // another one was chosen while this one was loading
   number = data.number;
   busy = Boolean(data.run && !data.run.ended) || Boolean(data.comparison?.running);
-  history.replaceState(null, "", page(`/performance?view=${wanted.view}&id=${wanted.chat}&number=${number}`));
+  history.replaceState(null, "", page(`/performance?id=${wanted.chat}&number=${number}`));
   drawPosts(data.posts);
   document.getElementById("asked").textContent = data.text;
-  document.getElementById("answered-by").textContent = data.run ? `answered by ${data.harness}` : "";
+  document.getElementById("answered-by").textContent = data.run && data.model ? `answered by ${data.model}` : "";
   webUi.classList.toggle("hidden", !data.run);
   webUi.href = data.url;
   chart.show(data.run, data.now);
@@ -78,9 +77,7 @@ function drawPosts(posts) {
   if (host.dataset.posts === `${number} ${posts}`) return;
   host.dataset.posts = `${number} ${posts}`;
   const choices = Array.from({ length: posts }, (_, place) =>
-    button(`Post ${place + 1}`, `small ${place + 1 === number ? "primary" : ""}`, () =>
-      open(shown.view, shown.chat, place + 1),
-    ),
+    button(`Post ${place + 1}`, `small ${place + 1 === number ? "primary" : ""}`, () => open(shown.chat, place + 1)),
   );
   render(host, ...(posts > 1 ? choices : []));
 }
@@ -102,21 +99,20 @@ async function refreshModels() {
 /** Choose what to show first. */
 async function begin() {
   const asked = new URLSearchParams(location.search || localStorage.getItem(LAST_OPENED) || "");
-  const view = asked.get("view") === "outside" ? "outside" : "inside";
   try {
     if (!asked.get("id")) throw new Error("no conversation was asked for");
-    await open(view, asked.get("id"), Number(asked.get("number") ?? 0));
+    await open(asked.get("id"), Number(asked.get("number") ?? 0));
   } catch {
     const [newest] = await api("/api/chat/conversations");
-    if (newest) await open(newest.view, newest.chat);
+    if (newest) await open(newest.chat);
     else await count();
   }
 }
 
-chats.addEventListener("open-chat", ({ detail }) => open(detail.view, detail.chat));
+chats.addEventListener("open-chat", ({ detail }) => open(detail.chat));
 compare.addEventListener("compare", async ({ detail }) => {
-  const { view, chat } = shown;
-  await api("/api/performance/comparisons", { method: "POST", body: { view, chat, number, ...detail } });
+  const { chat } = shown;
+  await api("/api/performance/comparisons", { method: "POST", body: { chat, number, ...detail } });
   busy = true;
 });
 compare.addEventListener("use-model", async ({ detail: model }) => {
